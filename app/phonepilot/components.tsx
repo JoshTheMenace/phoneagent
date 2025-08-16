@@ -54,71 +54,75 @@ export function GoalExecutor() {
   }
 
   return (
-    <div className="glass p-8 group hover:scale-[1.02] transition-transform duration-300">
-      <div className="flex items-center justify-center mb-6">
-        <div className="w-8 h-8 rounded-full bg-gradient-to-r from-cyan-400 to-purple-500 flex items-center justify-center mr-3">
-          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-          </svg>
-        </div>
-        <h2 className="text-xl font-bold text-white neon-blue">Goal Executor</h2>
-      </div>
-        
-        <form action={handleSubmit} className="space-y-5">
-          <div className="space-y-3">
-            <label className="block text-sm font-medium text-white/70 text-center">Goal Description</label>
-            <div className="relative">
-              <textarea
-                name="goal"
-                placeholder="e.g., Wake phone, unlock with PIN 1418, open Camera and take a selfie"
-                className="w-full h-28 px-4 py-3 cyber-input font-mono text-sm resize-none"
-                required
-              />
+    <div className="glass p-6">
+      <div className="border-b border-cyan-400/30 pb-4 mb-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-8 h-8 bg-cyan-500/20 rounded flex items-center justify-center">
+              <svg className="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-cyan-400 font-mono tracking-wider">MISSION CONTROL</h2>
+              <p className="text-xs text-cyan-300 font-mono">MISSION OBJECTIVE</p>
             </div>
           </div>
+          <div className="text-xs font-mono text-cyan-400">[NEURAL PARSE]</div>
+        </div>
+      </div>
+        
+        <form action={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-xs font-mono text-cyan-400 uppercase tracking-wider">
+              Enter your automation mission (e.g., 'Wake device, unlock PIN 1418, take screenshot, share to Slack')
+            </label>
+            <textarea
+              name="goal"
+              placeholder="Mission briefing..."
+              className="w-full h-24 cyber-input resize-none text-sm"
+              required
+            />
+          </div>
           
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-3">
-              <label className="block text-sm font-medium text-white/70 text-center">Max Steps</label>
-              <div className="relative">
-                <input
-                  type="number"
-                  name="maxSteps"
-                  defaultValue="20"
-                  min="1"
-                  max="50"
-                  className="w-full px-4 py-3 cyber-input font-mono"
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-xs font-mono text-cyan-400 uppercase">Max Execution Steps</label>
+              <input
+                type="number"
+                name="maxSteps"
+                defaultValue="20"
+                min="1"
+                max="50"
+                className="w-full cyber-input text-center"
+              />
             </div>
             
-            <div className="space-y-3">
-              <label className="block text-sm font-medium text-white/70 text-center">Device Serial (optional)</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  name="deviceSerial"
-                  placeholder="Auto-detect"
-                  className="w-full px-4 py-3 cyber-input font-mono"
-                />
-              </div>
+            <div className="space-y-2">
+              <label className="block text-xs font-mono text-cyan-400 uppercase">Device Serial</label>
+              <input
+                type="text"
+                name="deviceSerial"
+                placeholder="[OPT]"
+                className="w-full cyber-input text-center"
+              />
             </div>
           </div>
           
           <button
             type="submit"
             disabled={loading}
-            className={`w-full py-4 px-6 cyber-button ${
+            className={`w-full py-3 cyber-button relative ${
               loading ? 'opacity-60 cursor-not-allowed' : ''
-            } relative overflow-hidden`}
+            }`}
           >
             {loading && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="cyber-spinner w-5 h-5"></div>
+                <div className="cyber-spinner w-4 h-4"></div>
               </div>
             )}
             <span className={loading ? 'opacity-0' : 'opacity-100'}>
-              {loading ? 'Executing...' : '⚡ Execute Goal'}
+              {loading ? 'EXECUTING...' : 'INITIATE MISSION'}
             </span>
           </button>
         </form>
@@ -224,14 +228,28 @@ export function DeviceMonitor() {
   }, []);
 
   return (
-    <div className="glass p-8 group hover:scale-[1.02] transition-transform duration-300">
-      <div className="flex items-center justify-center mb-6">
-        <div className="w-8 h-8 rounded-full bg-gradient-to-r from-green-400 to-blue-500 flex items-center justify-center mr-3">
-          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-          </svg>
+    <div className="glass p-6">
+      <div className="border-b border-green-400/30 pb-4 mb-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-8 h-8 bg-green-500/20 rounded flex items-center justify-center">
+              <svg className="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-green-400 font-mono tracking-wider">DEVICE INTERFACE</h2>
+              <p className="text-xs text-green-300 font-mono">CONNECTION STATUS</p>
+            </div>
+          </div>
+          <div className={`text-xs font-mono px-2 py-1 rounded ${
+            connectionStatus === 'CONNECTED' ? 'bg-green-400/20 text-green-400' : 
+            connectionStatus === 'SCANNING' || connectionStatus === 'PROBING' ? 'bg-yellow-400/20 text-yellow-400' :
+            'bg-red-400/20 text-red-400'
+          }`}>
+            [{connectionStatus}]
+          </div>
         </div>
-        <h2 className="text-xl font-bold text-white neon-green">Device Monitor</h2>
       </div>
         
         <div className="space-y-6">
@@ -552,14 +570,28 @@ export function PhoneScreenMirror() {
   }, []);
 
   return (
-    <div className="glass p-8 group hover:scale-[1.01] transition-transform duration-300">
-      <div className="flex items-center justify-center mb-6">
-        <div className="w-8 h-8 rounded-full bg-gradient-to-r from-purple-400 to-cyan-500 flex items-center justify-center mr-3">
-          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 002 2z" />
-          </svg>
+    <div className="glass p-6">
+      <div className="border-b border-purple-400/30 pb-4 mb-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-8 h-8 bg-purple-500/20 rounded flex items-center justify-center">
+              <svg className="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 002 2z" />
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-purple-400 font-mono tracking-wider">SCREEN MIRROR</h2>
+              <p className="text-xs text-purple-300 font-mono">VISUAL FEEDBACK</p>
+            </div>
+          </div>
+          <div className={`text-xs font-mono px-2 py-1 rounded ${
+            isConnected ? 'bg-green-400/20 text-green-400' :
+            isLoading ? 'bg-yellow-400/20 text-yellow-400' :
+            error ? 'bg-red-400/20 text-red-400' : 'bg-gray-400/20 text-gray-400'
+          }`}>
+            [{isConnected ? 'ACTIVE' : isLoading ? 'CONNECTING' : error ? 'ERROR' : 'STANDBY'}]
+          </div>
         </div>
-        <h2 className="text-xl font-bold text-white neon-purple">Screen Mirror</h2>
       </div>
 
       {/* Controls */}

@@ -2,69 +2,117 @@ import { GoalExecutor, DeviceMonitor, PhoneScreenMirror } from "./components";
 
 export default function PhonePilotPage() {
   return (
-    <div className="min-h-screen flex flex-col relative">
-      {/* Header */}
-      <header className="glass border-b border-white/10 animate-slide-in-up">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="h-16 sm:h-20 flex items-center justify-center">
-            <h1 className="text-xl sm:text-2xl font-bold text-white neon-blue tracking-wide">
-              PhonePilot
-            </h1>
+    <div className="min-h-screen relative">
+      {/* Cyberpunk Header */}
+      <header className="relative z-10">
+        <div className="max-w-7xl mx-auto px-4 py-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <div className="w-10 h-10 bg-gradient-to-r from-cyan-400 to-blue-500 rounded-lg flex items-center justify-center">
+                <span className="text-black font-bold text-lg">P</span>
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold neon-blue font-mono tracking-wider">PhonePilot</h1>
+                <p className="text-xs text-cyan-300 font-mono">AI Android Automation</p>
+              </div>
+            </div>
+            <div className="flex items-center space-x-6 text-xs font-mono">
+              <div className="flex items-center space-x-2">
+                <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                <span className="text-green-400">SYSTEM ONLINE</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <div className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></div>
+                <span className="text-cyan-400">ADB CONNECTED</span>
+              </div>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Main */}
-      <main className="flex-1 relative">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-16">
-          {/* Hero */}
-          <section className="text-center mb-12 sm:mb-16 animate-fade-in">
-            <h2 className="text-3xl sm:text-4xl lg:text-6xl font-bold text-white mb-4 sm:mb-6 bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-              Android Automation
+      {/* Main Content */}
+      <main className="relative z-10">
+        <div className="max-w-7xl mx-auto px-4 py-8">
+          {/* Hero Section */}
+          <section className="text-center mb-12">
+            <h2 className="text-4xl sm:text-6xl font-bold font-mono mb-4">
+              <span className="neon-blue">AUTONOMOUS</span>
               <br />
-              <span className="neon-green">Refined</span>
+              <span className="text-white">ANDROID CONTROL</span>
             </h2>
-            <p className="text-lg sm:text-xl text-white/70 max-w-3xl mx-auto leading-relaxed px-4">
-              A modern, reliable interface for planning and executing intelligent ADB automation on your device.
-              <br className="hidden sm:block" />
-              <span className="text-cyan-300 font-medium">Experience the future of mobile automation.</span>
+            <p className="text-cyan-300 max-w-4xl mx-auto text-lg font-mono leading-relaxed">
+              Harness the power of advanced AI to control your Android device through natural language.
+              <br />
+              <span className="text-purple-400">PhonePilot</span> combines cutting-edge vision analysis, intelligent planning, and precise execution to automate complex mobile workflows with <span className="neon-green">unprecedented accuracy</span>.
             </p>
-            <div className="mt-6 sm:mt-8 flex justify-center">
-              <div className="w-16 sm:w-24 h-1 bg-gradient-to-r from-cyan-400 to-purple-400 rounded-full animate-pulse-glow"></div>
-            </div>
           </section>
 
-          {/* Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 mb-6 sm:mb-8">
-            <div className="animate-slide-in-up">
+          {/* System Status Panels */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            {/* Neural Planning */}
+            <div className="glass p-6 animate-slide-in-up">
+              <div className="flex items-center space-x-3 mb-4">
+                <div className="w-8 h-8 bg-pink-500/20 rounded-lg flex items-center justify-center">
+                  <span className="text-pink-400 text-lg">🧠</span>
+                </div>
+                <div>
+                  <h3 className="text-pink-400 font-bold font-mono">NEURAL PLANNING</h3>
+                  <p className="text-xs text-pink-300 font-mono">STATUS: OPERATIONAL</p>
+                </div>
+              </div>
+              <p className="text-white/80 text-sm">
+                Cerebras-powered LLM breaks down complex goals into precise, executable action sequences with advanced reasoning capabilities.
+              </p>
+            </div>
+
+            {/* Vision System */}
+            <div className="glass p-6 animate-slide-in-up animation-delay-100">
+              <div className="flex items-center space-x-3 mb-4">
+                <div className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center">
+                  <span className="text-purple-400 text-lg">👁️</span>
+                </div>
+                <div>
+                  <h3 className="text-purple-400 font-bold font-mono">VISION SYSTEM</h3>
+                  <p className="text-xs text-purple-300 font-mono">STATUS: SCANNING</p>
+                </div>
+              </div>
+              <p className="text-white/80 text-sm">
+                Gemini Vision AI analyzes screenshots and UI elements for pixel-perfect targeting and contextual understanding.
+              </p>
+            </div>
+
+            {/* Execution Engine */}
+            <div className="glass p-6 animate-slide-in-up animation-delay-200">
+              <div className="flex items-center space-x-3 mb-4">
+                <div className="w-8 h-8 bg-green-500/20 rounded-lg flex items-center justify-center">
+                  <span className="text-green-400 text-lg">⚡</span>
+                </div>
+                <div>
+                  <h3 className="text-green-400 font-bold font-mono">EXECUTION ENGINE</h3>
+                  <p className="text-xs text-green-300 font-mono">STATUS: ACTIVE</p>
+                </div>
+              </div>
+              <p className="text-white/80 text-sm">
+                Plan → Act → Observe → Verify loop ensures reliable automation with real-time adaptation and error recovery.
+              </p>
+            </div>
+          </div>
+
+          {/* Main Interface Panels */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="animate-slide-in-up animation-delay-300">
               <GoalExecutor />
             </div>
-            <div className="animate-slide-in-up animation-delay-200">
+            <div className="animate-slide-in-up animation-delay-400">
               <DeviceMonitor />
             </div>
           </div>
 
-                     <div className="animate-slide-in-up animation-delay-400">
-             <PhoneScreenMirror />
-           </div>
-        </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="glass border-t border-white/10 animate-fade-in animation-delay-400">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-          <div className="text-center">
-            <p className="text-white/50 text-sm mb-2">Built for modern Android automation</p>
-            <div className="flex justify-center space-x-2 sm:space-x-4 text-xs text-white/30 flex-wrap">
-              <span>Powered by ADB</span>
-              <span className="hidden sm:inline">•</span>
-              <span>AI-Driven</span>
-              <span className="hidden sm:inline">•</span>
-              <span>Real-time</span>
-            </div>
+          <div className="mt-6 animate-slide-in-up animation-delay-500">
+            <PhoneScreenMirror />
           </div>
         </div>
-      </footer>
+      </main>
     </div>
   );
 }
