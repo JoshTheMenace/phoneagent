@@ -1,4 +1,4 @@
-import { planNextStep } from "../agents/planner-agent";
+import { planNextStep, plannerAgent } from "../agents/planner-agent";
 import { analyzeScreen } from "../agents/analyzer-agent";
 import * as ADB from "../tools/adb";
 import { ToolResult, UiNode, DeviceInfo } from "../tools/adb/types";
@@ -80,8 +80,12 @@ export class PhonePilotExecutor {
       await this.initializeDevice(context);
 
       // Main PAOV loop
-      while (context.currentStep < maxSteps) {
-        console.log(`\n=== STEP ${context.currentStep + 1}/${maxSteps} ===`);
+      let attemptCount = 0;
+      const maxAttempts = maxSteps * 3; // Allow retries
+      
+      while (context.currentStep < maxSteps && attemptCount < maxAttempts) {
+        attemptCount++;
+        console.log(`\n=== STEP ${context.currentStep + 1}/${maxSteps} (Attempt ${attemptCount}) ===`);
         
         // PERCEIVE: Get current UI state
         const perceptionResult = await this.perceiveCurrentState(context);
@@ -146,26 +150,53 @@ export class PhonePilotExecutor {
         // Log verification results
         if (!verifyResult.success) {
           console.log(`Verification failed: ${verifyResult.error}`);
-          // Continue anyway - verification is now more lenient
+          // Don't increment step - will retry
         } else {
           console.log(`Verification passed`);
+          
+          // Only increment step on successful actions
+          if (actionResult.success) {
+            console.log(`✅ Action successful - advancing to next step`);
+            context.currentStep++;
+            
+            // Check if AI thinks goal is complete after this successful action
+            console.log(`🤔 Checking if goal might be complete after successful action...`);
+            const completionCheckResult = await this.checkGoalCompletion(context, planResult.nextStep!);
+            
+            if (completionCheckResult.isComplete) {
+              console.log(`🎯 GOAL COMPLETE! AI determined goal is finished.`);
+              return {
+                success: true,
+                status: "completed",
+                finalContext: context,
+                steps,
+                summary: completionCheckResult.summary || "Goal completed successfully"
+              };
+            }
+          } else {
+            console.log(`❌ Action failed - staying on current step to retry`);
+          }
         }
-
-        // Log action completion
-        if (actionResult.success && planResult.nextStep!.action === "launchCamera") {
-          console.log("Camera launched successfully, checking if goal is complete...");
-        }
-
-        context.currentStep++;
       }
 
-      return {
-        success: false,
-        status: "max_steps_reached",
-        finalContext: context,
-        steps,
-        error: `Reached maximum steps (${maxSteps}) without completing goal`
-      };
+      // Check why we exited the loop
+      if (attemptCount >= maxAttempts) {
+        return {
+          success: false,
+          status: "max_attempts_reached",
+          finalContext: context,
+          steps,
+          error: `Reached maximum attempts (${maxAttempts}) without completing goal`
+        };
+      } else {
+        return {
+          success: false,
+          status: "max_steps_reached",
+          finalContext: context,
+          steps,
+          error: `Reached maximum steps (${maxSteps}) without completing goal`
+        };
+      }
 
     } catch (error: any) {
       return {
@@ -473,6 +504,24 @@ export class PhonePilotExecutor {
           });
           break;
 
+        case "shareImage":
+          result = await ADB.shareSendImage.execute({
+            context: { ...planStep.params, serial: context.deviceSerial }
+          });
+          break;
+
+        case "getLatestImage":
+          result = await ADB.mediaLatestImageUri.execute({
+            context: { serial: context.deviceSerial }
+          });
+          break;
+
+        case "listApps":
+          result = await ADB.appListInstalled.execute({
+            context: { ...planStep.params, serial: context.deviceSerial }
+          });
+          break;
+
         case "deviceWake":
           result = await ADB.deviceWake.execute({
             context: { serial: context.deviceSerial }
@@ -512,6 +561,86 @@ export class PhonePilotExecutor {
     
     // Re-perceive state after action
     await this.perceiveCurrentState(context);
+  }
+
+  private async checkGoalCompletion(context: RunContext, lastAction: any): Promise<{ isComplete: boolean; summary?: string }> {
+    try {
+      // Ask the AI planner to evaluate if the goal is complete based on recent actions
+      const completionPrompt = `
+GOAL: ${context.goal}
+
+RECENT ACTIONS COMPLETED:
+${context.recentActions.map((action, i) => 
+  `${i + 1}. ${action.action} ${action.success ? '✅' : '❌'} - ${JSON.stringify(action.params)}`
+).join('\n')}
+
+LATEST ACTION: ${lastAction.action} ✅ - ${JSON.stringify(lastAction.params)}
+
+Based on the goal and the successful actions that have been completed, is the goal now complete?
+
+Respond with ONLY a JSON object:
+{
+  "isComplete": true/false,
+  "summary": "brief explanation of whether goal is done"
+}
+`;
+
+      const response = await plannerAgent.generate(completionPrompt);
+      
+      // Try to parse JSON response
+      const jsonPatterns = [
+        /\{[^}]*"isComplete"[^}]*\}/,
+        /\{[\s\S]*?\}/
+      ];
+      
+      for (const pattern of jsonPatterns) {
+        const match = response.text.match(pattern);
+        if (match) {
+          try {
+            const parsed = JSON.parse(match[0]);
+            if (parsed.hasOwnProperty('isComplete')) {
+              return {
+                isComplete: parsed.isComplete,
+                summary: parsed.summary || 'AI completion check'
+              };
+            }
+          } catch (e) {
+            continue;
+          }
+        }
+      }
+      
+      // If parsing failed, use heuristic
+      return this.heuristicGoalCompletion(context);
+      
+    } catch (error) {
+      console.log("Goal completion check error:", error);
+      return this.heuristicGoalCompletion(context);
+    }
+  }
+
+  private heuristicGoalCompletion(context: RunContext): { isComplete: boolean; summary?: string } {
+    // Simple heuristic: if we've had 3+ successful actions for a multi-step goal, likely complete
+    const successfulActions = context.recentActions.filter(a => a.success).length;
+    const isMultiStepGoal = context.goal.toLowerCase().includes(' and ') || 
+                           context.goal.toLowerCase().includes(',') ||
+                           context.goal.toLowerCase().split(' ').length > 4;
+    
+    if (isMultiStepGoal && successfulActions >= 3) {
+      return {
+        isComplete: true,
+        summary: `Likely complete after ${successfulActions} successful actions for multi-step goal`
+      };
+    }
+    
+    if (!isMultiStepGoal && successfulActions >= 1) {
+      return {
+        isComplete: true,
+        summary: `Simple goal likely complete after ${successfulActions} successful action(s)`
+      };
+    }
+    
+    return { isComplete: false };
   }
 
   private getExpectedUIChangeType(action: string, params: any): 'none' | 'minimal' | 'major' {

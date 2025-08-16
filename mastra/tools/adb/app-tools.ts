@@ -122,3 +122,55 @@ export const appMonkeyLaunch = createTool({
     ]);
   }
 });
+
+export const appListInstalled = createTool({
+  id: "app.listInstalled",
+  description: "List all installed packages on the device",
+  inputSchema: z.object({
+    thirdPartyOnly: z.boolean().optional().default(true).describe("Only show third-party apps (default: true)"),
+    enabled: z.boolean().optional().default(true).describe("Only show enabled apps (default: true)"),
+    serial: z.string().optional().describe("Device serial (optional)")
+  }),
+  outputSchema: z.object({
+    ok: z.boolean(),
+    data: z.array(z.object({
+      package: z.string(),
+      name: z.string().optional()
+    })).optional(),
+    error: z.string().optional()
+  }),
+  execute: async ({ context: { thirdPartyOnly = true, enabled = true, serial } }): Promise<ToolResult<Array<{package: string; name?: string}>>> => {
+    try {
+      if (serial) adb.setSerial(serial);
+
+      const args = ["shell", "pm", "list", "packages"];
+      
+      if (thirdPartyOnly) {
+        args.push("-3"); // Third party packages only
+      }
+      
+      if (enabled) {
+        args.push("-e"); // Enabled packages only
+      }
+
+      const result = await adb.runAdb(args);
+      
+      if (!result.ok || !result.data) {
+        return { ok: false, error: "Failed to list packages" };
+      }
+
+      // Parse package list - format: "package:com.example.app"
+      const packages = result.data
+        .split('\n')
+        .filter(line => line.startsWith('package:'))
+        .map(line => {
+          const pkg = line.substring(8); // Remove "package:" prefix
+          return { package: pkg };
+        });
+
+      return { ok: true, data: packages };
+    } catch (error: any) {
+      return { ok: false, error: error?.message || "Failed to list installed apps" };
+    }
+  }
+});

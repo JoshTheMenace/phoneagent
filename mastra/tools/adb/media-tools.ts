@@ -106,12 +106,12 @@ export const mediaLatestImageUri = createTool({
     try {
       if (serial) adb.setSerial(serial);
 
-      // Query MediaStore for the latest image
+      // Query MediaStore for the latest image using the exact command you provided
       const queryResult = await adb.runAdb([
         "shell", 
         "content", "query",
         "--uri", "content://media/external/images/media",
-        "--projection", "_id,_data",
+        "--projection", "_id,date_added",
         "--sort", "date_added DESC",
         "--limit", "1"
       ]);
@@ -120,18 +120,39 @@ export const mediaLatestImageUri = createTool({
         return { ok: false, error: "Failed to query MediaStore" };
       }
 
+      console.log("MediaStore query output:", queryResult.data);
+
       // Parse the query result to extract the image ID
       const lines = queryResult.data.trim().split('\n');
       if (lines.length < 2) {
         return { ok: false, error: "No images found in MediaStore" };
       }
 
-      // Format: Row: 0 _id=123, _data=/storage/emulated/0/DCIM/Camera/IMG_20231201_123456.jpg
+      // Try multiple parsing patterns for different Android versions
       const dataLine = lines[1];
-      const idMatch = dataLine.match(/_id=(\d+)/);
+      console.log("Parsing data line:", dataLine);
+      
+      // Pattern 1: Row: 0 _id=123, date_added=1234567890
+      let idMatch = dataLine.match(/_id=(\d+)/);
+      
+      // Pattern 2: 123,1234567890 (just comma-separated values)
+      if (!idMatch) {
+        const parts = dataLine.split(',');
+        if (parts.length >= 1 && /^\d+$/.test(parts[0].trim())) {
+          idMatch = [null, parts[0].trim()];
+        }
+      }
+      
+      // Pattern 3: Row: 0 123, 1234567890
+      if (!idMatch) {
+        const rowMatch = dataLine.match(/Row:\s*\d+\s+(\d+)/);
+        if (rowMatch) {
+          idMatch = [null, rowMatch[1]];
+        }
+      }
       
       if (!idMatch) {
-        return { ok: false, error: "Could not parse image ID from MediaStore query" };
+        return { ok: false, error: `Could not parse image ID from MediaStore query. Output: "${dataLine}"` };
       }
 
       const imageId = idMatch[1];

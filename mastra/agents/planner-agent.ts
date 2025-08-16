@@ -208,7 +208,7 @@ Analyze what's been done and plan the next logical step:
 - If goal seems complete based on actions taken, return status: "done"
 - Use actual UI nodes from STATE to find elements
 
-Available actions: launchCamera, tapByText, tapByDesc, tapByRes, keyevent, screenshot, swipe, typeText
+Available actions: launchCamera, tapByText, tapByDesc, tapByRes, keyevent, screenshot, swipe, typeText, shareImage, getLatestImage, listApps
 
 GENERAL PLANNING PRINCIPLES:
 - Trust that successful actions worked as intended
@@ -216,6 +216,21 @@ GENERAL PLANNING PRINCIPLES:
 - Break complex goals into logical steps
 - If stuck on repeated failures, try alternative approaches
 - Consider the goal complete when key actions have been performed successfully
+
+EFFICIENT SHARING TIP:
+- For sharing images to apps like Slack, don't open Photos app and navigate UI
+- Instead use two-step process:
+  1. "getLatestImage" action to find the most recent image URI
+  2. "shareImage" action with the image URI and target app
+- Example workflow for sharing latest image to Slack:
+  Step 1: {"action": "getLatestImage", "params": {}}
+  Step 2: {"action": "shareImage", "params": {"package": "com.Slack", "contentUri": "[uri_from_step1]", "text": "your message"}}
+- Much faster than UI navigation through gallery apps
+
+APP DISCOVERY TIP:
+- Use "listApps" action to discover available apps on device
+- Returns list of installed packages like: [{"package": "com.Slack"}, {"package": "com.whatsapp"}]
+- Useful when you need to find the exact package name for sharing or launching
 
 RESPOND WITH ONLY THIS JSON FORMAT:
 {
