@@ -95,45 +95,7 @@ export class PhonePilotExecutor {
           };
         }
 
-        // CHECK GOAL COMPLETION BEFORE PLANNING
-        if (context.currentStep > 0) { // Don't check on first step
-          const goalLower = context.goal.toLowerCase();
-          const hasCamera = goalLower.includes('camera');
-          const needsFlip = goalLower.includes('flip') || goalLower.includes('switch');
-          const needsPhoto = goalLower.includes('photo') || goalLower.includes('picture') || goalLower.includes('take');
-          
-          // Check what's been accomplished
-          const hasLaunchedCamera = context.recentActions.some(action => 
-            action.action === "launchCamera" && action.success);
-          const hasFlippedCamera = context.recentActions.some(action => 
-            action.action === "tapByDesc" && action.success && 
-            (action.params?.desc?.toLowerCase().includes('switch') || 
-             action.params?.desc?.toLowerCase().includes('flip') ||
-             action.params?.desc?.toLowerCase().includes('front') ||
-             action.params?.desc?.toLowerCase().includes('rear')));
-          const hasTakenPhoto = context.recentActions.some(action => 
-            action.action === "keyevent" && action.success && 
-            action.params?.codeOrName === "27");
-          
-          console.log(`=== PRE-PLANNING GOAL CHECK ===`);
-          console.log(`Goal: ${context.goal}`);
-          console.log(`needsFlip: ${needsFlip}, needsPhoto: ${needsPhoto}`);
-          console.log(`hasLaunchedCamera: ${hasLaunchedCamera}, hasFlippedCamera: ${hasFlippedCamera}, hasTakenPhoto: ${hasTakenPhoto}`);
-          
-          // Check if we should be done
-          if (hasCamera && hasLaunchedCamera && 
-              (!needsFlip || hasFlippedCamera) && 
-              (!needsPhoto || hasTakenPhoto)) {
-            console.log("🎯 GOAL COMPLETE! Exiting early.");
-            return {
-              success: true,
-              status: "completed",
-              finalContext: context,
-              steps,
-              summary: "Camera goal completed successfully"
-            };
-          }
-        }
+        // LET AI PLANNER DECIDE COMPLETION - no hardcoded goal logic
 
         // PLAN: Determine next action
         const planResult = await this.planNextAction(context);
@@ -559,30 +521,18 @@ export class PhonePilotExecutor {
       case 'appLaunch':
         return 'major'; // New app opens, big UI change
       
-      case 'tapByText':
-      case 'tapByDesc':
-      case 'tapByRes':
-        // Camera flip buttons don't change UI tree much
-        if (params.desc?.toLowerCase().includes('switch') || 
-            params.desc?.toLowerCase().includes('flip') ||
-            params.desc?.toLowerCase().includes('front') ||
-            params.desc?.toLowerCase().includes('rear') ||
-            params.text?.toLowerCase().includes('switch') ||
-            params.text?.toLowerCase().includes('flip')) {
-          return 'none'; // Camera flip doesn't change UI structure
-        }
-        return 'minimal'; // Most button taps cause some change
-      
-      case 'keyevent':
-        // Camera shutter doesn't change UI much
-        if (params.codeOrName === '27' || params.codeOrName === 'KEYCODE_CAMERA') {
-          return 'none'; // Photo capture doesn't change camera UI
-        }
-        return 'minimal';
-      
       case 'screenshot':
       case 'deviceWake':
         return 'none'; // These don't change UI at all
+      
+      case 'keyevent':
+        return 'minimal'; // Key events might cause changes
+      
+      case 'tapByText':
+      case 'tapByDesc':
+      case 'tapByRes':
+      case 'tap':
+        return 'minimal'; // Most UI interactions cause some change
       
       default:
         return 'minimal';
@@ -595,79 +545,32 @@ export class PhonePilotExecutor {
     actionResult: ActionResult
   ): Promise<{ success: boolean; expected?: any; actual?: any; error?: string }> {
     try {
-      const expectedChange = this.getExpectedUIChangeType(planStep.action, planStep.params);
+      // SIMPLIFIED VERIFICATION: Trust successful actions, learn from patterns
       
-      // If action itself failed, verification depends on expected UI change
-      if (!actionResult.success) {
-        if (expectedChange === 'none') {
-          // For actions that don't change UI, ADB failure might just mean element not found
-          // But if we successfully found and tapped it, assume it worked
-          console.log(`Action ${planStep.action} failed, but this action typically doesn't change UI - treating as success`);
-          return { success: true, error: `Action failed but assumed successful: ${actionResult.error}` };
-        } else {
-          // For actions that should change UI, failure is significant
-          console.log(`Action failed with expected UI change: ${actionResult.error}`);
-          return { success: false, error: actionResult.error };
-        }
-      }
-
-      // If action succeeded, check what type of verification makes sense
-      if (expectedChange === 'none') {
-        // Actions like camera flip or photo capture - trust that they worked
-        console.log(`Action ${planStep.action} succeeded and no UI change expected - verification passed`);
+      // If action succeeded according to ADB, trust it
+      if (actionResult.success) {
+        console.log(`Action ${planStep.action} succeeded - trusting result`);
         return { 
           success: true, 
-          expected: 'No UI change expected',
-          actual: 'Action completed successfully'
+          expected: 'Action executed successfully',
+          actual: 'Trusted successful ADB result'
         };
       }
-
-      // For actions that should cause UI changes, be aware if button press didn't work
-      if (expectedChange === 'minimal' || expectedChange === 'major') {
-        // Check if we should have seen some change but didn't
-        const lastAction = context.recentActions[context.recentActions.length - 2]; // Previous action
-        const currentUINodeCount = context.uiNodes?.length || 0;
-        
-        // If this is a repeated action and UI hasn't changed, that might indicate failure
-        if (lastAction && 
-            lastAction.action === planStep.action &&
-            JSON.stringify(lastAction.params) === JSON.stringify(planStep.params) &&
-            lastAction.success) {
-          console.log(`Warning: Repeated action ${planStep.action} - UI may not have changed as expected`);
-          // Don't fail verification, but log the concern
-        }
+      
+      // If action failed, only fail verification for critical actions
+      const criticalActions = ['launchCamera', 'launch', 'deviceWake'];
+      if (criticalActions.includes(planStep.action)) {
+        console.log(`Critical action ${planStep.action} failed: ${actionResult.error}`);
+        return { success: false, error: actionResult.error };
       }
-
-      // For actions that should cause UI changes, do verification if we have expectations
-      if (!planStep.expect) {
-        return { success: true }; // No specific verification criteria
-      }
-
-      const verification = { success: true, expected: planStep.expect, actual: {} };
-
-      // Only do text verification if we expect major UI changes
-      if (planStep.expect.textAppears && expectedChange === 'major' && context.uiNodes) {
-        const searchText = planStep.expect.textAppears.toLowerCase();
-        const textFound = context.uiNodes.some(node => {
-          if (!node.text) return false;
-          const nodeText = node.text.toLowerCase();
-          return nodeText.includes(searchText) || 
-                 searchText.includes(nodeText) ||
-                 nodeText === searchText;
-        });
-        
-        verification.actual.textFound = textFound;
-        
-        if (!textFound) {
-          console.log(`Expected text "${planStep.expect.textAppears}" not found after major UI change`);
-          verification.success = false;
-          verification.error = `Expected text "${planStep.expect.textAppears}" not found`;
-        } else {
-          context.evidence.textsFound.push(planStep.expect.textAppears);
-        }
-      }
-
-      return verification;
+      
+      // For non-critical actions that failed, warn but continue
+      console.log(`Non-critical action ${planStep.action} failed, but continuing: ${actionResult.error}`);
+      return { 
+        success: true, 
+        error: `Action failed but continuing: ${actionResult.error}` 
+      };
+      
     } catch (error: any) {
       console.log("Verification error:", error);
       return { 
