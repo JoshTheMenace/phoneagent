@@ -159,7 +159,7 @@ function filterRelevantUINodes(nodes: any[], goal: string): any[] {
 function summarizeCurrentState(state: any, goal: string): string {
   if (!state) return "No state available";
   
-  const summary = {
+  const summary: any = {
     step: state.step || 0,
     hasScreenshot: !!state.screenshot,
     uiNodeCount: state.uiNodes?.length || 0,
@@ -173,8 +173,8 @@ function summarizeCurrentState(state: any, goal: string): string {
       .map((node: any) => ({
         text: node.text?.substring(0, 30) || '',
         desc: node.desc?.substring(0, 30) || '',
-        res: node.res?.split('/').pop() || '',
-        class: node.class?.split('.').pop() || '',
+        res: node.res ? node.res.split('/').pop() : '',
+        class: node.class ? node.class.split('.').pop() : '',
         bounds: node.bounds
       }));
   }
@@ -225,6 +225,8 @@ You must respond with ONLY a valid JSON object, no explanations or additional te
 Analyze what's been done:
 - If camera launched and goal only wants "open camera" → status: "done"  
 - If camera launched and goal wants flip/photo → find next action
+- "flip camera around" means flip ONCE, not repeatedly
+- If any successful camera switch action happened → flip is complete
 - Don't repeat successful actions
 - Use actual UI nodes from STATE to find elements
 - Look at allClickableNodes to see ALL available camera controls
@@ -348,10 +350,13 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any, r
   const actions = recentActions || (lastAction ? [lastAction] : []);
   const hasLaunchedCamera = actions.some((action: any) => 
     action.action === "launchCamera" && action.success);
+  // Check if we've flipped the camera (any successful camera switch action)
   const hasFlippedCamera = actions.some((action: any) => 
     action.action === "tapByDesc" && action.success && 
     (action.params?.desc?.toLowerCase().includes('switch') || 
-     action.params?.desc?.toLowerCase().includes('flip')));
+     action.params?.desc?.toLowerCase().includes('flip') ||
+     action.params?.desc?.toLowerCase().includes('front') ||
+     action.params?.desc?.toLowerCase().includes('rear')));
   const hasTakenPhoto = actions.some((action: any) => 
     action.action === "keyevent" && action.success && 
     action.params?.codeOrName === "27");
@@ -404,6 +409,18 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any, r
         }
       };
     }
+  }
+  
+  // IMPORTANT: If camera has been flipped and we need a photo, move to photo step
+  if (hasCamera && needsPhoto && hasLaunchedCamera && hasFlippedCamera && !hasTakenPhoto) {
+    return {
+      status: "continue",
+      nextStep: {
+        action: "keyevent",
+        params: { codeOrName: "27" },
+        rationale: "Take photo with camera shutter key - flip is complete"
+      }
+    };
   }
   
   if (needsPhoto && hasLaunchedCamera && (!needsFlip || hasFlippedCamera) && !hasTakenPhoto) {

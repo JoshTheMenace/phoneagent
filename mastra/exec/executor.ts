@@ -95,6 +95,46 @@ export class PhonePilotExecutor {
           };
         }
 
+        // CHECK GOAL COMPLETION BEFORE PLANNING
+        if (context.currentStep > 0) { // Don't check on first step
+          const goalLower = context.goal.toLowerCase();
+          const hasCamera = goalLower.includes('camera');
+          const needsFlip = goalLower.includes('flip') || goalLower.includes('switch');
+          const needsPhoto = goalLower.includes('photo') || goalLower.includes('picture') || goalLower.includes('take');
+          
+          // Check what's been accomplished
+          const hasLaunchedCamera = context.recentActions.some(action => 
+            action.action === "launchCamera" && action.success);
+          const hasFlippedCamera = context.recentActions.some(action => 
+            action.action === "tapByDesc" && action.success && 
+            (action.params?.desc?.toLowerCase().includes('switch') || 
+             action.params?.desc?.toLowerCase().includes('flip') ||
+             action.params?.desc?.toLowerCase().includes('front') ||
+             action.params?.desc?.toLowerCase().includes('rear')));
+          const hasTakenPhoto = context.recentActions.some(action => 
+            action.action === "keyevent" && action.success && 
+            action.params?.codeOrName === "27");
+          
+          console.log(`=== PRE-PLANNING GOAL CHECK ===`);
+          console.log(`Goal: ${context.goal}`);
+          console.log(`needsFlip: ${needsFlip}, needsPhoto: ${needsPhoto}`);
+          console.log(`hasLaunchedCamera: ${hasLaunchedCamera}, hasFlippedCamera: ${hasFlippedCamera}, hasTakenPhoto: ${hasTakenPhoto}`);
+          
+          // Check if we should be done
+          if (hasCamera && hasLaunchedCamera && 
+              (!needsFlip || hasFlippedCamera) && 
+              (!needsPhoto || hasTakenPhoto)) {
+            console.log("🎯 GOAL COMPLETE! Exiting early.");
+            return {
+              success: true,
+              status: "completed",
+              finalContext: context,
+              steps,
+              summary: "Camera goal completed successfully"
+            };
+          }
+        }
+
         // PLAN: Determine next action
         const planResult = await this.planNextAction(context);
         if (!planResult) {
@@ -149,9 +189,8 @@ export class PhonePilotExecutor {
           console.log(`Verification passed`);
         }
 
-        // If action was successful, check if we should continue or if goal might be achieved
-        if (actionResult.success && planResult.nextStep!.action === "launchCamera" && context.goal.toLowerCase().includes("camera")) {
-          // For simple camera launch goals, we might be done
+        // Log action completion
+        if (actionResult.success && planResult.nextStep!.action === "launchCamera") {
           console.log("Camera launched successfully, checking if goal is complete...");
         }
 
@@ -526,6 +565,8 @@ export class PhonePilotExecutor {
         // Camera flip buttons don't change UI tree much
         if (params.desc?.toLowerCase().includes('switch') || 
             params.desc?.toLowerCase().includes('flip') ||
+            params.desc?.toLowerCase().includes('front') ||
+            params.desc?.toLowerCase().includes('rear') ||
             params.text?.toLowerCase().includes('switch') ||
             params.text?.toLowerCase().includes('flip')) {
           return 'none'; // Camera flip doesn't change UI structure
