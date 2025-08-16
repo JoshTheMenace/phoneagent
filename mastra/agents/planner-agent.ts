@@ -291,6 +291,9 @@ EFFICIENT SHARING TIP:
 - Example workflow for sharing latest image to Slack:
   Step 1: {"action": "getLatestImage", "params": {}}
   Step 2: {"action": "shareImage", "params": {"package": "com.Slack", "contentUri": "[ACTUAL_URI_FROM_STEP1]", "text": "your message"}}
+  Step 3: {"action": "confirmAction", "params": {}} (to tap Send/Upload button in Slack share UI)
+- CRITICAL: For Slack sharing, the package name is "com.Slack" with capital S, NOT "com.slack"
+- CRITICAL: After shareImage, always use "confirmAction" to complete sharing, NOT "tapByRes"
 - IMPORTANT: Use the actual URI from the previous getLatestImage result, not template strings
 - The LAST action summary will show the actual content URI - use that exact value
 - Much faster than UI navigation through gallery apps

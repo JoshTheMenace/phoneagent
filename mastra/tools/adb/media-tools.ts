@@ -124,18 +124,21 @@ export const mediaLatestImageUri = createTool({
       }
 
       // Get the first data row (Row: 0 is the most recent due to DESC sort)
-      // Look for the first row that contains actual data
+      // Look for Row: 0 specifically since it's the most recent
       let dataLine = null;
       for (let i = 1; i < lines.length; i++) {
-        if (lines[i].trim().startsWith('Row: 0')) {
-          dataLine = lines[i];
+        const line = lines[i].trim();
+        if (line.startsWith('Row: 0')) {
+          dataLine = line;
+          console.log(`✅ Found Row: 0 (most recent): ${dataLine}`);
           break;
         }
       }
       
-      // Fallback to first data line if Row: 0 not found
+      // If Row: 0 not found, there might be a formatting issue - try first data row
       if (!dataLine && lines.length >= 2) {
-        dataLine = lines[1];
+        dataLine = lines[1].trim();
+        console.log(`⚠️ Row: 0 not found, using first data row: ${dataLine}`);
       }
       
       if (!dataLine) {
@@ -196,7 +199,7 @@ export const shareSendImage = createTool({
   id: "share.sendImage",
   description: "Share an image using ACTION_SEND intent with READ_GRANT permission",
   inputSchema: z.object({
-    package: z.string().describe("Target package to share to (e.g., 'com.slack')"),
+    package: z.string().describe("Target package to share to (e.g., 'com.Slack')"),
     contentUri: z.string().describe("Content URI of the image to share"),
     text: z.string().optional().describe("Optional text to include with the image"),
     serial: z.string().optional().describe("Device serial (optional)")
@@ -212,21 +215,68 @@ export const shareSendImage = createTool({
 
       const args = [
         "shell", "am", "start",
-        "-a", "android.intent.action.SEND",
+        "-a", "android.intent.action.SEND"
+      ];
+
+      if (pkg) {
+        args.push("-p", pkg);
+      }
+
+      args.push(
         "-t", "image/*",
         "--grant-read-uri-permission",
         "--eu", "android.intent.extra.STREAM", contentUri
-      ];
+      );
 
       if (text) {
         args.push("--es", "android.intent.extra.TEXT", text);
       }
 
-      if (pkg) {
-        args.push(pkg);
+      console.log(`Executing share intent: ${args.join(' ')}`);
+      const result = await adb.runAdb(args);
+      
+      if (result.ok) {
+        // Wait a moment for the target app to start
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        
+        // Verify that the target app is actually running
+        const { appGetCurrent } = await import("./app-tools");
+        const currentAppResult = await appGetCurrent.execute({ context: { serial } });
+        
+        if (currentAppResult.ok && currentAppResult.data) {
+          const currentPackage = currentAppResult.data.package;
+          console.log(`Current app after share intent: ${currentPackage}`);
+          
+          if (currentPackage === pkg) {
+            console.log(`✅ Share intent successfully opened ${pkg}`);
+            return {
+              ok: true,
+              data: `${result.data} - Verified ${pkg} is now running`
+            };
+          } else {
+            console.log(`⚠️ Share intent launched but ${pkg} is not running. Current app: ${currentPackage}`);
+            
+            // Check if we're in a share chooser or system dialog
+            if (currentPackage.includes('android') || currentPackage.includes('system') || currentPackage.includes('packageinstaller')) {
+              console.log(`📋 Detected system share chooser: ${currentPackage}`);
+              return {
+                ok: true,
+                data: `${result.data} - Share chooser opened (${currentPackage}). User may need to select ${pkg} from the list.`
+              };
+            }
+            
+            return {
+              ok: false,
+              error: `Share intent failed - expected ${pkg} but current app is ${currentPackage}. App may not be installed or does not support image sharing.`
+            };
+          }
+        } else {
+          console.log("⚠️ Could not verify target app, but intent was sent");
+          return result; // Fall back to original result
+        }
       }
-
-      return await adb.runAdb(args);
+      
+      return result;
     } catch (error: any) {
       return { ok: false, error: error?.message || "Failed to share image" };
     }

@@ -572,6 +572,57 @@ export class PhonePilotExecutor {
           result = await ADB.shareSendImage.execute({
             context: { ...planStep.params, serial: context.deviceSerial }
           });
+          
+          // If the share intent opened a chooser instead of the target app directly,
+          // try to find and tap the target app in the chooser
+          if (result.ok && result.data && result.data.includes('Share chooser opened')) {
+            console.log("Share chooser detected, attempting to select target app...");
+            
+            // Wait a moment for chooser to fully load
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            
+            // Try to find the target app name in the chooser (e.g., "Slack")
+            const targetAppName = planStep.params.package ? 
+              planStep.params.package.split('.').pop() : // com.slack -> slack
+              'Slack'; // fallback
+              
+            // Capitalize first letter for common app names
+            const appDisplayName = targetAppName.charAt(0).toUpperCase() + targetAppName.slice(1);
+            
+            // Take UI dump to see the chooser
+            const uiDumpResult = await ADB.uiDump.execute({
+              context: { serial: context.deviceSerial }
+            });
+            
+            if (uiDumpResult.ok && uiDumpResult.data) {
+              const parseResult = await ADB.uiParse.execute({
+                context: { xml: uiDumpResult.data.xml }
+              });
+              
+              if (parseResult.ok && parseResult.data) {
+                // Try to find the target app in the chooser
+                const findResult = await ADB.uiFindByText.execute({
+                  context: { text: appDisplayName, contains: true, nodes: parseResult.data }
+                });
+                
+                if (findResult.ok && findResult.data) {
+                  console.log(`Found ${appDisplayName} in share chooser, tapping...`);
+                  const tapResult = await ADB.uiTapNode.execute({
+                    context: { node: findResult.data, serial: context.deviceSerial }
+                  });
+                  
+                  if (tapResult.ok) {
+                    result = {
+                      ok: true,
+                      data: `${result.data} - Successfully selected ${appDisplayName} from share chooser`
+                    };
+                  }
+                } else {
+                  console.log(`Could not find ${appDisplayName} in share chooser`);
+                }
+              }
+            }
+          }
           break;
 
         case "getLatestImage":
@@ -772,7 +823,7 @@ export class PhonePilotExecutor {
 
         case "confirmAction":
           // Try common confirmation patterns
-          const confirmationTerms = ["Send", "Confirm", "Yes", "OK", "Continue", "Submit", "Send like"];
+          const confirmationTerms = ["Send", "Upload", "Share", "Confirm", "Yes", "OK", "Continue", "Submit", "Send like"];
           let confirmResult = null;
           
           for (const term of confirmationTerms) {
