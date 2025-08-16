@@ -75,7 +75,7 @@ export function GoalExecutor() {
         <form action={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <label className="block text-xs font-mono text-cyan-400 uppercase tracking-wider">
-              Enter your automation mission (e.g., 'Wake device, unlock PIN 1418, take screenshot, share to Slack')
+              Enter your automation mission
             </label>
             <textarea
               name="goal"

@@ -996,7 +996,8 @@ IMPORTANT: Consider the CORE GOAL achievement and required confirmations.
 
 Examples:
 - Goal: "like a profile" → Continue if seeing "Send like?" confirmation, Complete if seeing "Send rose?" upsell
-- Goal: "take a photo" → Continue if seeing "Save photo?" confirmation, Complete if seeing "Share to Instagram?" 
+- Goal: "take a photo" → COMPLETE immediately after successful tapByDesc with "Take picture" - no confirmation needed
+- Goal: "open camera, flip to front, take picture" → COMPLETE after successful picture taking action
 - Goal: "send a message" → Continue if seeing "Send message?" confirmation, Complete if seeing delivery status
 
 KEY: If the last UI shows a confirmation of the main action (like "Send like?"), continue to confirm.
@@ -1065,10 +1066,16 @@ Respond with ONLY a JSON object:
         minActions: 1
       },
       {
-        pattern: /take.*photo|capture.*image/i,
+        pattern: /take.*photo|capture.*image|take.*picture/i,
         completionActions: ['tapByDesc', 'tapByText'],
-        completionParams: ['capture', 'shutter', 'take'],
-        minActions: 2
+        completionParams: ['capture', 'shutter', 'take', 'picture'],
+        minActions: 1  // Just need 1 successful picture action
+      },
+      {
+        pattern: /open.*camera.*flip.*take|camera.*front.*picture/i,
+        completionActions: ['tapByDesc', 'tapByText'],
+        completionParams: ['take', 'picture', 'capture', 'shutter'],
+        minActions: 1  // After flipping, just need 1 picture
       },
       {
         pattern: /send.*message|share/i,

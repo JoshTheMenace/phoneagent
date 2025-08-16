@@ -257,7 +257,8 @@ CRITICAL: Adaptive Goal Assessment
   * REQUIRED: "Send like?", "Confirm?", "Yes/No?" → CONTINUE to complete
   * OPTIONAL: "Send rose?", "Upgrade premium?", "Share?" → Goal is DONE
 - Example: Goal "like profile" → Continue if seeing "Send like?" confirmation, DONE if seeing "Send rose?" upsell
-- Example: Goal "take photo" → Continue if seeing "Save photo?", DONE if seeing "Share to Instagram?"
+- Example: Goal "take photo" → DONE immediately after successful "Take picture" action, no confirmation needed
+- Example: Goal "open camera, flip to front, take picture" → DONE after successful picture capture action
 
 Available actions: launchCamera, launchByAppName, monkeyLaunchVerified, tapByText, tapByDesc, tapByRes, keyevent, screenshot, swipe, typeText, shareImage, getLatestImage, listApps, getCurrentApp, confirmAction, dismissPopup, back
 
