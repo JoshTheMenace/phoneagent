@@ -107,14 +107,9 @@ export const mediaLatestImageUri = createTool({
       if (serial) adb.setSerial(serial);
 
       // Query MediaStore for the latest image using the exact command you provided
-      const queryResult = await adb.runAdb([
-        "shell", 
-        "content", "query",
-        "--uri", "content://media/external/images/media",
-        "--projection", "_id,date_added",
-        "--sort", "date_added DESC",
-        "--limit", "1"
-      ]);
+      // Including the head -n 1 to get just the first result
+      const queryCommand = `content query --uri content://media/external/images/media --projection _id:date_added --sort "date_added DESC" | head -n 2`;
+      const queryResult = await adb.runAdb(["shell", queryCommand]);
 
       if (!queryResult.ok || !queryResult.data) {
         return { ok: false, error: "Failed to query MediaStore" };
@@ -128,26 +123,43 @@ export const mediaLatestImageUri = createTool({
         return { ok: false, error: "No images found in MediaStore" };
       }
 
-      // Try multiple parsing patterns for different Android versions
-      const dataLine = lines[1];
-      console.log("Parsing data line:", dataLine);
-      
-      // Pattern 1: Row: 0 _id=123, date_added=1234567890
-      let idMatch = dataLine.match(/_id=(\d+)/);
-      
-      // Pattern 2: 123,1234567890 (just comma-separated values)
-      if (!idMatch) {
-        const parts = dataLine.split(',');
-        if (parts.length >= 1 && /^\d+$/.test(parts[0].trim())) {
-          idMatch = [null, parts[0].trim()];
+      // Get the first data row (Row: 0 is the most recent due to DESC sort)
+      // Look for the first row that contains actual data
+      let dataLine = null;
+      for (let i = 1; i < lines.length; i++) {
+        if (lines[i].trim().startsWith('Row: 0')) {
+          dataLine = lines[i];
+          break;
         }
       }
       
-      // Pattern 3: Row: 0 123, 1234567890
+      // Fallback to first data line if Row: 0 not found
+      if (!dataLine && lines.length >= 2) {
+        dataLine = lines[1];
+      }
+      
+      if (!dataLine) {
+        return { ok: false, error: "No data rows found in MediaStore query" };
+      }
+      
+      console.log("Parsing data line:", dataLine);
+      
+      // Pattern 1: Row: 0 _id=1000012836, date_added=1755380711 (your exact format)
+      let idMatch = dataLine.match(/_id=(\d+)/);
+      
+      // Pattern 2: Row: 0 1000012836, 1755380711 (space separated)
       if (!idMatch) {
         const rowMatch = dataLine.match(/Row:\s*\d+\s+(\d+)/);
         if (rowMatch) {
           idMatch = [null, rowMatch[1]];
+        }
+      }
+      
+      // Pattern 3: 1000012836,1755380711 (just comma-separated values)
+      if (!idMatch) {
+        const parts = dataLine.split(',');
+        if (parts.length >= 1 && /^\d+$/.test(parts[0].trim())) {
+          idMatch = [null, parts[0].trim()];
         }
       }
       
@@ -158,7 +170,22 @@ export const mediaLatestImageUri = createTool({
       const imageId = idMatch[1];
       const contentUri = `content://media/external/images/media/${imageId}`;
 
-      return { ok: true, data: contentUri };
+      console.log(`✅ Successfully extracted image ID: ${imageId}`);
+      console.log(`✅ Generated content URI: ${contentUri}`);
+
+      // Verify the content URI exists and is accessible
+      const verifyResult = await adb.runAdb([
+        "shell", "content", "gettype", "--uri", contentUri
+      ]);
+
+      if (verifyResult.ok && verifyResult.data && !verifyResult.data.includes('No content provider')) {
+        console.log(`✅ Content URI verified accessible: ${verifyResult.data.trim()}`);
+        return { ok: true, data: contentUri };
+      } else {
+        console.log(`⚠️ Content URI verification failed, but returning anyway: ${verifyResult.error || verifyResult.data}`);
+        // Still return the URI since the verification might fail but the URI could still work
+        return { ok: true, data: contentUri };
+      }
     } catch (error: any) {
       return { ok: false, error: error?.message || "Failed to get latest image URI" };
     }

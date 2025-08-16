@@ -205,7 +205,17 @@ function summarizeLastAction(action: any): string {
     }
   }
   
-  return `Action: ${action.action}, Success: ${action.success}, Error: ${errorText}`;
+  // Include result data for successful actions (especially important for getLatestImage)
+  let resultText = '';
+  if (action.success && action.result) {
+    if (typeof action.result === 'string') {
+      resultText = `, Result: ${action.result.substring(0, 200)}`;
+    } else {
+      resultText = `, Result: ${JSON.stringify(action.result).substring(0, 200)}`;
+    }
+  }
+  
+  return `Action: ${action.action}, Success: ${action.success}, Error: ${errorText}${resultText}`;
 }
 
 function summarizeDeviceInfo(info: any): string {
@@ -234,7 +244,8 @@ DEVICE: ${summarizeDeviceInfo(deviceInfo)}
 You must respond with ONLY a valid JSON object, no explanations or additional text.
 
 Analyze what's been done and plan the next logical step:
-- Review LAST action result to understand current state
+- Review LAST action result to understand current state AND extract any returned data
+- If LAST action was "getLatestImage", use the exact content URI from the result for shareImage
 - Look at allClickableNodes to see ALL available UI elements  
 - Don't repeat successful actions unnecessarily
 - If goal seems complete based on actions taken, return status: "done"
@@ -279,7 +290,9 @@ EFFICIENT SHARING TIP:
   2. "shareImage" action with the image URI and target app
 - Example workflow for sharing latest image to Slack:
   Step 1: {"action": "getLatestImage", "params": {}}
-  Step 2: {"action": "shareImage", "params": {"package": "com.Slack", "contentUri": "[uri_from_step1]", "text": "your message"}}
+  Step 2: {"action": "shareImage", "params": {"package": "com.Slack", "contentUri": "[ACTUAL_URI_FROM_STEP1]", "text": "your message"}}
+- IMPORTANT: Use the actual URI from the previous getLatestImage result, not template strings
+- The LAST action summary will show the actual content URI - use that exact value
 - Much faster than UI navigation through gallery apps
 
 APP DISCOVERY TIP:
