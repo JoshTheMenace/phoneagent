@@ -1,4 +1,4 @@
-import { GoalExecutor, DeviceMonitor, DemoRunner } from "./components";
+import { GoalExecutor, DeviceMonitor, PhoneScreenMirror } from "./components";
 
 export default function PhonePilotPage() {
   return (
@@ -44,9 +44,9 @@ export default function PhonePilotPage() {
             </div>
           </div>
 
-          {/* <div className="animate-slide-in-up animation-delay-400">
-            <DemoRunner />
-          </div> */}
+                     <div className="animate-slide-in-up animation-delay-400">
+             <PhoneScreenMirror />
+           </div>
         </div>
       </main>
 

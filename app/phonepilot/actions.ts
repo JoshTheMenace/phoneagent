@@ -90,3 +90,109 @@ export async function takeScreenshot(formData: FormData) {
     return { success: false, error: error.message };
   }
 }
+
+export async function startScreenMirror(formData: FormData) {
+  const quality = formData.get("quality")?.toString() || "medium";
+  const deviceSerial = formData.get("deviceSerial")?.toString();
+
+  try {
+    // First, check if we have a connected device
+    const deviceInfo = await executeSingleAction("deviceGetInfo", {}, deviceSerial);
+    if (!deviceInfo.ok) {
+      return { success: false, error: "No Android device found. Please connect device and enable USB debugging." };
+    }
+
+    // Start scrcpy with video-output to stream to web
+    const { spawn } = require('child_process');
+    const maxSize = quality === 'low' ? '360' : quality === 'medium' ? '720' : '1080';
+    
+    const scrcpyArgs = [
+      '--max-size', maxSize,
+      '--video-bit-rate', '8M',
+      '--max-fps', '30',
+      '--stay-awake',
+      '--disable-screensaver',
+      '--video-codec', 'h264',
+      '--no-audio' // Disable audio for now to simplify
+    ];
+
+    // Add device serial if specified
+    if (deviceSerial) {
+      scrcpyArgs.push('--serial', deviceSerial);
+    }
+
+    // Launch scrcpy with desktop window for direct device control
+    
+    console.log('Starting scrcpy with args:', scrcpyArgs);
+    
+    const scrcpyProcess = spawn('scrcpy', scrcpyArgs, {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+
+    let startupError = '';
+    
+    scrcpyProcess.stderr.on('data', (data: Buffer) => {
+      const errorStr = data.toString();
+      console.log('Scrcpy stderr:', errorStr);
+      if (errorStr.includes('ERROR') || errorStr.includes('failed')) {
+        startupError += errorStr;
+      }
+    });
+
+    scrcpyProcess.stdout.on('data', (data: Buffer) => {
+      console.log('Scrcpy stdout:', data.toString());
+    });
+
+    scrcpyProcess.on('error', (error: Error) => {
+      console.error('Scrcpy process error:', error);
+      throw new Error(`Failed to start scrcpy: ${error.message}`);
+    });
+
+    scrcpyProcess.on('exit', (code: number | null) => {
+      console.log(`Scrcpy process exited with code ${code}`);
+    });
+
+    // Wait a moment for scrcpy to start
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    
+    if (startupError) {
+      throw new Error(`Scrcpy startup error: ${startupError}`);
+    }
+
+    // Store process ID globally for stopping later
+    (global as any).scrcpyProcess = scrcpyProcess;
+
+    return { 
+      success: true, 
+      message: "✅ Real Android screen mirroring started!",
+      processId: scrcpyProcess.pid,
+      info: "Scrcpy window opened - your phone screen is now mirrored"
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+export async function stopScreenMirror() {
+  try {
+    // Terminate the scrcpy process
+    if ((global as any).scrcpyProcess) {
+      console.log('Stopping scrcpy process:', (global as any).scrcpyProcess.pid);
+      (global as any).scrcpyProcess.kill('SIGTERM');
+      
+      // Give it a moment to terminate gracefully
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      // Force kill if still running
+      if (!(global as any).scrcpyProcess.killed) {
+        (global as any).scrcpyProcess.kill('SIGKILL');
+      }
+      
+      (global as any).scrcpyProcess = null;
+    }
+
+    return { success: true, message: "Screen mirroring stopped" };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}

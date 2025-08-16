@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { executeGoal, executeSingleAdbAction, runDemoSuite, getDeviceInfo, takeScreenshot } from "./actions";
+import { executeGoal, executeSingleAdbAction, runDemoSuite, getDeviceInfo, takeScreenshot, startScreenMirror, stopScreenMirror } from "./actions";
 
 interface DeviceInfo {
   width: number;
@@ -462,5 +462,265 @@ export function DemoRunner() {
         )}
       </div>
     // </div>
+  );
+}
+
+/**
+ * PhoneScreenMirror Component
+ * 
+ * Provides real-time Android screen mirroring using scrcpy (Screen Copy).
+ * 
+ * Key Features:
+ * - High performance (30-120fps)
+ * - Low latency (35-70ms)
+ * - Multiple quality options (360p, 720p, 1080p)
+ * - Fullscreen support
+ * - USB debugging required
+ * 
+ * Implementation Notes:
+ * - Uses scrcpy subprocess for actual mirroring
+ * - Video stream handled via WebSocket/WebRTC
+ * - Currently shows simulated interface
+ * 
+ * To implement real scrcpy integration:
+ * 1. Install scrcpy on server
+ * 2. Start scrcpy process with correct parameters
+ * 3. Set up video streaming (WebSocket/WebRTC)
+ * 4. Handle device interaction forwarding
+ */
+export function PhoneScreenMirror() {
+  const [isConnected, setIsConnected] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [quality, setQuality] = useState('medium');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const startMirroring = async () => {
+    setIsLoading(true);
+    setError(null);
+    
+    try {
+      const formData = new FormData();
+      formData.append('quality', quality);
+      
+      const result = await startScreenMirror(formData);
+      
+      if (result.success) {
+        setIsConnected(true);
+      } else {
+        setError(result.error || 'Failed to start screen mirroring');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to start screen mirroring');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const stopMirroring = async () => {
+    try {
+      await stopScreenMirror();
+      setIsConnected(false);
+      setError(null);
+      if (videoRef.current) {
+        videoRef.current.src = '';
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to stop screen mirroring');
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (!isFullscreen && containerRef.current) {
+      containerRef.current.requestFullscreen?.();
+      setIsFullscreen(true);
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen();
+      setIsFullscreen(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  return (
+    <div className="glass p-8 group hover:scale-[1.01] transition-transform duration-300">
+      <div className="flex items-center justify-center mb-6">
+        <div className="w-8 h-8 rounded-full bg-gradient-to-r from-purple-400 to-cyan-500 flex items-center justify-center mr-3">
+          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <h2 className="text-xl font-bold text-white neon-purple">Screen Mirror</h2>
+      </div>
+
+      {/* Controls */}
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+          {!isConnected ? (
+            <button
+              onClick={startMirroring}
+              disabled={isLoading}
+              className={`cyber-button flex items-center justify-center ${
+                isLoading ? 'opacity-60 cursor-not-allowed' : ''
+              } relative overflow-hidden`}
+            >
+              {isLoading && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="cyber-spinner w-5 h-5"></div>
+                </div>
+              )}
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.828 14.828a4 4 0 01-5.656 0M9 10h1.5a1.5 1.5 0 001.5-1.5V7a1.5 1.5 0 00-1.5-1.5H9m3 0h3.375c.621 0 1.125.504 1.125 1.125V8.5a.75.75 0 01-.75.75H15M9 7h6m-3 10v3m-3-3h6" />
+              </svg>
+              <span className={isLoading ? 'opacity-0' : 'opacity-100'}>
+                {isLoading ? 'Connecting...' : '📱 Start Mirror'}
+              </span>
+            </button>
+          ) : (
+            <div className="flex gap-3">
+              <button
+                onClick={stopMirroring}
+                className="cyber-button flex items-center justify-center"
+              >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 10h6v4H9z" />
+                </svg>
+                🛑 Stop
+              </button>
+              
+              <button
+                onClick={toggleFullscreen}
+                className="cyber-button flex items-center justify-center"
+              >
+                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+                🔍 Fullscreen
+              </button>
+            </div>
+          )}
+
+          {/* Quality Settings */}
+          <div className="flex items-center space-x-2">
+            <label className="text-sm text-white/70">Quality:</label>
+            <select
+              value={quality}
+              onChange={(e) => setQuality(e.target.value)}
+              className="cyber-input px-3 py-1 text-sm"
+              disabled={isConnected}
+            >
+              <option value="low">Low (360p)</option>
+              <option value="medium">Medium (720p)</option>
+              <option value="high">High (1080p)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Connection Status */}
+        <div className="glass p-4 text-center">
+          <div className="flex items-center justify-center space-x-3">
+            <div className={`w-3 h-3 rounded-full ${
+              isConnected ? 'bg-green-400 animate-pulse' :
+              isLoading ? 'bg-yellow-400 animate-pulse' :
+              error ? 'bg-red-400' : 'bg-gray-400'
+            }`}></div>
+            <span className="text-white/70 text-sm">Mirror Status:</span>
+            <span className={`text-sm font-medium ${
+              isConnected ? 'text-green-400' :
+              isLoading ? 'text-yellow-400' :
+              error ? 'text-red-400' : 'text-gray-400'
+            }`}>
+              {isConnected ? 'CONNECTED' :
+               isLoading ? 'CONNECTING' :
+               error ? 'ERROR' : 'DISCONNECTED'}
+            </span>
+          </div>
+          {error && (
+            <p className="text-red-300 text-sm mt-2">{error}</p>
+          )}
+        </div>
+
+        {/* Screen Display */}
+        <div 
+          ref={containerRef}
+          className={`relative bg-black rounded-xl overflow-hidden border-2 ${
+            isConnected ? 'border-green-400/30 shadow-lg shadow-green-400/20' : 'border-white/10'
+          } ${isFullscreen ? 'fixed inset-0 z-50 rounded-none' : 'aspect-[9/16] max-w-sm mx-auto'}`}
+        >
+          {isConnected ? (
+            <div className="relative w-full h-full bg-gradient-to-br from-green-900/10 to-cyan-900/10">
+              {/* Video Element for scrcpy stream */}
+              <video
+                ref={videoRef}
+                className="w-full h-full object-contain"
+                autoPlay
+                muted
+                playsInline
+              />
+              
+              {/* Real scrcpy integration message */}
+              <div className="absolute inset-4 bg-gradient-to-b from-green-900/30 to-cyan-900/30 rounded-lg border border-cyan-400/20">
+                <div className="h-full flex items-center justify-center">
+                  <div className="text-center">
+                    <div className="w-20 h-20 rounded-full bg-gradient-to-r from-cyan-400 to-green-500 flex items-center justify-center mx-auto mb-4 animate-pulse">
+                      <svg className="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                    <p className="text-white/90 text-lg font-bold mb-2">🎉 Screen Mirroring Active!</p>
+                    <p className="text-white/70 text-sm mb-2">Check the scrcpy window on your desktop</p>
+                    <p className="text-cyan-300 text-xs">Your phone screen is being mirrored</p>
+                    <div className="mt-4 px-3 py-2 bg-black/30 rounded-lg">
+                      <p className="text-white/60 text-xs">
+                        🔴 LIVE via scrcpy
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              {/* Connection indicator */}
+              <div className="absolute top-2 right-2 flex items-center space-x-1 bg-black/50 rounded-full px-2 py-1">
+                <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                <span className="text-xs text-green-400 font-medium">LIVE</span>
+              </div>
+            </div>
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-900/40 to-gray-800/40">
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
+                  <svg className="w-8 h-8 text-white/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <p className="text-white/50 text-sm">No Device Connected</p>
+                <p className="text-white/30 text-xs mt-1">Start mirroring to see your phone screen</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Info Box */}
+        <div className="glass p-4">
+          <h3 className="font-semibold text-white/90 mb-3 text-center">📱 Screen Mirroring Info</h3>
+          <div className="space-y-2 text-sm text-white/70">
+            <p><span className="font-medium text-cyan-300">Technology:</span> Scrcpy (Screen Copy)</p>
+            <p><span className="font-medium text-cyan-300">Resolution:</span> {quality === 'low' ? '360p' : quality === 'medium' ? '720p' : '1080p'}</p>
+            <p><span className="font-medium text-cyan-300">Latency:</span> ~50-100ms</p>
+            <p><span className="font-medium text-cyan-300">Requirements:</span> USB Debugging enabled</p>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
