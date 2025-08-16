@@ -1,5 +1,6 @@
 import { Agent } from "@mastra/core/agent";
 import { cerebras } from "@ai-sdk/cerebras";
+import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 const planStepSchema = z.object({
@@ -78,14 +79,14 @@ Context format you'll receive:
 Response format:
 Return a structured plan with status (continue/done/blocked), nextStep with action/params/expect/verify, and rationale.
 `,
-  model: cerebras("llama-4-scout-17b-16e-instruct"),
+  model: cerebras("gpt-oss-120b"),
 });
 
 function filterRelevantUINodes(nodes: any[], goal: string): any[] {
   if (!nodes || nodes.length === 0) return [];
   
   const goalLower = goal.toLowerCase();
-  const cameraKeywords = ['camera', 'switch', 'flip', 'front', 'rear', 'photo', 'shutter', 'capture'];
+  const cameraKeywords = ['camera', 'switch', 'flip', 'front', 'rear', 'photo', 'shutter', 'capture', 'record', 'video'];
   const shareKeywords = ['share', 'send', 'slack', 'message'];
   const commonKeywords = ['ok', 'cancel', 'done', 'next', 'allow', 'permit'];
   
@@ -107,6 +108,33 @@ function filterRelevantUINodes(nodes: any[], goal: string): any[] {
       const nodeDesc = (node.desc || '').toLowerCase();
       const nodeRes = (node.res || '').toLowerCase();
       
+      // For camera goals, be more aggressive about finding controls
+      if (goalLower.includes('camera') || goalLower.includes('photo')) {
+        // Look for common camera UI patterns
+        const cameraPatterns = [
+          'switch', 'flip', 'toggle', 'front', 'rear', 'back',
+          'shutter', 'capture', 'take', 'photo', 'record',
+          'settings', 'flash', 'timer', 'mode'
+        ];
+        
+        if (cameraPatterns.some(pattern => 
+          nodeText.includes(pattern) || 
+          nodeDesc.includes(pattern) || 
+          nodeRes.includes(pattern)
+        )) {
+          return true;
+        }
+        
+        // Also include ImageButton and Button elements in camera context
+        if (node.class && (
+          node.class.includes('ImageButton') || 
+          node.class.includes('Button') ||
+          node.class.includes('ImageView')
+        )) {
+          return true;
+        }
+      }
+      
       return relevantKeywords.some(keyword => 
         nodeText.includes(keyword) || 
         nodeDesc.includes(keyword) || 
@@ -117,11 +145,13 @@ function filterRelevantUINodes(nodes: any[], goal: string): any[] {
   });
   
   // Limit to most relevant nodes and clean them up
-  return relevantNodes.slice(0, 8).map(node => ({
-    text: node.text?.substring(0, 30) || '',
-    desc: node.desc?.substring(0, 30) || '',
+  return relevantNodes.slice(0, 12).map(node => ({
+    text: node.text?.substring(0, 40) || '',
+    desc: node.desc?.substring(0, 40) || '',
     res: node.res?.split('/').pop() || '', // Just the last part of resource ID
+    class: node.class?.split('.').pop() || '',
     clickable: node.clickable,
+    enabled: node.enabled,
     bounds: node.bounds
   }));
 }
@@ -136,10 +166,24 @@ function summarizeCurrentState(state: any, goal: string): string {
     relevantNodes: filterRelevantUINodes(state.uiNodes, goal)
   };
   
+  // For camera debugging, also include ALL clickable nodes
+  if (goal.toLowerCase().includes('camera') && state.uiNodes?.length > 0) {
+    summary.allClickableNodes = state.uiNodes
+      .filter((node: any) => node.clickable || node.enabled)
+      .map((node: any) => ({
+        text: node.text?.substring(0, 30) || '',
+        desc: node.desc?.substring(0, 30) || '',
+        res: node.res?.split('/').pop() || '',
+        class: node.class?.split('.').pop() || '',
+        bounds: node.bounds
+      }));
+  }
+  
   // If no relevant nodes found, include some basic info about what's on screen
   if (summary.relevantNodes.length === 0 && state.uiNodes?.length > 0) {
-    summary.relevantNodes = state.uiNodes.slice(0, 3).map((node: any) => ({
+    summary.relevantNodes = state.uiNodes.slice(0, 5).map((node: any) => ({
       text: node.text?.substring(0, 20) || '',
+      desc: node.desc?.substring(0, 20) || '',
       class: node.class?.split('.').pop() || ''
     }));
   }
@@ -164,7 +208,8 @@ export async function planNextStep(
   currentState: any,
   lastAction?: any,
   deviceInfo?: any,
-  evidence?: any
+  evidence?: any,
+  recentActions?: any[]
 ) {
   const contextPrompt = `
 GOAL: ${goal}
@@ -175,29 +220,45 @@ LAST: ${summarizeLastAction(lastAction)}
 
 DEVICE: ${summarizeDeviceInfo(deviceInfo)}
 
-Plan the next step to achieve the goal. If the goal is complete, return status "done". If blocked, return status "blocked" with error and suggested fix.
+You must respond with ONLY a valid JSON object, no explanations or additional text.
 
-IMPORTANT: You must analyze the goal and current state to determine the next logical step.
+Analyze what's been done:
+- If camera launched and goal only wants "open camera" → status: "done"  
+- If camera launched and goal wants flip/photo → find next action
+- Don't repeat successful actions
+- Use actual UI nodes from STATE to find elements
+- Look at allClickableNodes to see ALL available camera controls
 
-Look at what has already been accomplished:
-- If goal is "open camera" and camera was launched successfully → status: "done"
-- If goal is "open camera and flip" and camera was opened but not flipped → flip it once
-- If goal is "take photo" and camera is open → take photo
-- Don't repeat actions that were already successful
+Available actions: launchCamera, tapByText, tapByDesc, tapByRes, keyevent, screenshot
 
-Return your response as a valid JSON object with this exact format:
+IMPORTANT for camera flip:
+- Look for nodes with text/desc containing: switch, flip, toggle, front, rear, rotate
+- Look for ImageButton or ImageView elements (often camera controls)
+- Try resource IDs that contain: switch, flip, camera, toggle
+- If no obvious flip button, look for any camera control buttons
+
+RESPOND WITH ONLY THIS JSON FORMAT:
 {
-  "status": "continue|done|blocked",
+  "status": "continue",
   "nextStep": {
-    "action": "launchCamera|tapByDesc|keyevent|etc",
-    "params": {},
-    "rationale": "explanation of why this specific step is needed now"
-  },
-  "summary": "completion summary if done",
-  "error": "error description if blocked"
+    "action": "actionName",
+    "params": {"key": "value"},
+    "rationale": "why this step"
+  }
 }
 
-Be intelligent about what's needed vs what's already done. Don't flip the camera twice.
+OR if done:
+{
+  "status": "done",
+  "summary": "what was accomplished"
+}
+
+OR if blocked:
+{
+  "status": "blocked",
+  "error": "what's wrong",
+  "suggestedFix": "how to fix"
+}
 `;
 
   try {
@@ -257,13 +318,13 @@ Be intelligent about what's needed vs what's already done. Don't flip the camera
       
       // If we can't parse anything useful, use fallback
       console.log("Could not extract useful information from AI response");
-      return createFallbackPlan(goal, currentState, lastAction);
+      return createFallbackPlan(goal, currentState, lastAction, recentActions);
     }
     
     // Validate the parsed object
     if (!parsed.status) {
       console.log("Parsed JSON missing required status field");
-      return createFallbackPlan(goal, currentState, lastAction);
+      return createFallbackPlan(goal, currentState, lastAction, recentActions);
     }
     
     return parsed;
@@ -274,7 +335,7 @@ Be intelligent about what's needed vs what's already done. Don't flip the camera
   }
 }
 
-function createFallbackPlan(goal: string, currentState: any, lastAction?: any) {
+function createFallbackPlan(goal: string, currentState: any, lastAction?: any, recentActions?: any[]) {
   console.log("Using smart fallback planning - AI planning failed");
   
   const goalLower = goal.toLowerCase();
@@ -283,12 +344,21 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any) {
   const needsFlip = goalLower.includes('flip') || goalLower.includes('switch');
   const needsPhoto = goalLower.includes('photo') || goalLower.includes('picture') || goalLower.includes('take');
   
-  // Track what's been done
-  const hasLaunchedCamera = lastAction?.action === "launchCamera" && lastAction?.success;
-  const hasFlippedCamera = lastAction?.action === "tapByDesc" && lastAction?.success && 
-    lastAction?.params?.desc?.toLowerCase().includes('switch');
-  const hasTakenPhoto = lastAction?.action === "keyevent" && lastAction?.success && 
-    lastAction?.params?.codeOrName === "27";
+  // Track what's been done - look through ALL recent actions, not just last one
+  const actions = recentActions || (lastAction ? [lastAction] : []);
+  const hasLaunchedCamera = actions.some((action: any) => 
+    action.action === "launchCamera" && action.success);
+  const hasFlippedCamera = actions.some((action: any) => 
+    action.action === "tapByDesc" && action.success && 
+    (action.params?.desc?.toLowerCase().includes('switch') || 
+     action.params?.desc?.toLowerCase().includes('flip')));
+  const hasTakenPhoto = actions.some((action: any) => 
+    action.action === "keyevent" && action.success && 
+    action.params?.codeOrName === "27");
+  
+  // Don't repeat actions that were just done
+  const lastActionType = lastAction?.action;
+  const stepNumber = currentState?.step || 0;
   
   // Determine next step based on what's needed vs what's done
   if (hasCamera && needsOpen && !hasLaunchedCamera) {
@@ -303,14 +373,37 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any) {
   }
   
   if (hasCamera && needsFlip && hasLaunchedCamera && !hasFlippedCamera) {
-    return {
-      status: "continue", 
-      nextStep: {
-        action: "tapByDesc",
-        params: { desc: "Switch camera", contains: true },
-        rationale: "Need to flip camera as requested"
-      }
-    };
+    // Try to find actual flip button from UI nodes
+    const relevantNodes = filterRelevantUINodes(currentState?.uiNodes || [], goal);
+    const flipButton = relevantNodes.find(node => 
+      node.desc?.toLowerCase().includes('switch') ||
+      node.desc?.toLowerCase().includes('flip') ||
+      node.text?.toLowerCase().includes('switch') ||
+      node.text?.toLowerCase().includes('flip')
+    );
+    
+    if (flipButton) {
+      return {
+        status: "continue", 
+        nextStep: {
+          action: flipButton.desc ? "tapByDesc" : "tapByText",
+          params: flipButton.desc ? 
+            { desc: flipButton.desc, contains: true } :
+            { text: flipButton.text, contains: true },
+          rationale: "Found camera flip button in UI"
+        }
+      };
+    } else {
+      // Try common camera flip resource IDs
+      return {
+        status: "continue", 
+        nextStep: {
+          action: "tapByRes",
+          params: { res: "switch_camera" },
+          rationale: "Try common camera switch resource ID"
+        }
+      };
+    }
   }
   
   if (needsPhoto && hasLaunchedCamera && (!needsFlip || hasFlippedCamera) && !hasTakenPhoto) {
@@ -319,7 +412,7 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any) {
       nextStep: {
         action: "keyevent",
         params: { codeOrName: "27" },
-        rationale: "Need to take photo"
+        rationale: "Take photo with camera shutter key"
       }
     };
   }
@@ -332,6 +425,15 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any) {
     return {
       status: "done",
       summary: "Camera goal completed: opened, flipped (if needed), photo taken (if needed)"
+    };
+  }
+  
+  // If we've been stuck on the same action too long, try something different
+  if (stepNumber > 5 && lastActionType === "launchCamera") {
+    return {
+      status: "blocked",
+      error: "Camera launched but can't find controls for flip/photo",
+      suggestedFix: "Check if camera app UI is different than expected"
     };
   }
   
