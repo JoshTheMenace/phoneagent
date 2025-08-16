@@ -57,6 +57,7 @@ Available actions:
 - shareImage: Share image via ACTION_SEND
 - swipe: Swipe gesture between coordinates
 - keyevent: Send key event (back, home, etc.)
+- deviceWake: Wake device screen and perform unlock swipe (preferred for waking)
 - waitForText: Wait for text to appear
 - screenshot: Take screenshot for vision analysis
 - dump: Get UI hierarchy dump
@@ -65,6 +66,14 @@ Available actions:
 IMPORTANT GUIDANCE:
 - For "open camera" or "launch camera" goals, use the "launchCamera" action, not "launch"
 - The "launchCamera" action will try multiple camera package names automatically
+- For waking the device, use the "deviceWake" action instead of "keyevent" with power
+- The "deviceWake" action automatically performs wake + unlock swipe in one step
+- For PIN entry or finding UI elements:
+  1. First use "findByText" with the digit/text to locate the UI node
+  2. Extract coordinates from the node's bounds [x1, y1, x2, y2] 
+  3. Calculate center: centerX = (x1 + x2) / 2, centerY = (y1 + y2) / 2
+  4. Use "tap" action with those coordinates
+- When UI elements aren't found by text, try "findByDesc" or examine available UI nodes
 - Keep verification expectations simple and realistic
 - If the goal is just to "open camera", don't require specific text to appear - just launching is success
 - Focus on the core action needed, not overly strict verification
@@ -173,7 +182,17 @@ function summarizeCurrentState(state: any, goal: string): string {
 function summarizeLastAction(action: any): string {
   if (!action) return "No previous action";
   
-  return `Action: ${action.action}, Success: ${action.success}, Error: ${action.error?.substring(0, 100) || 'none'}`;
+  // Handle different types of error values
+  let errorText = 'none';
+  if (action.error) {
+    if (typeof action.error === 'string') {
+      errorText = action.error.substring(0, 100);
+    } else {
+      errorText = String(action.error);
+    }
+  }
+  
+  return `Action: ${action.action}, Success: ${action.success}, Error: ${errorText}`;
 }
 
 function summarizeDeviceInfo(info: any): string {

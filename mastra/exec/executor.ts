@@ -528,6 +528,24 @@ export class PhonePilotExecutor {
           });
           break;
 
+        case "findByText":
+          result = await ADB.uiFindByText.execute({
+            context: { ...planStep.params, nodes: context.uiNodes }
+          });
+          break;
+
+        case "findByDesc":
+          result = await ADB.uiFindByDesc.execute({
+            context: { ...planStep.params, nodes: context.uiNodes }
+          });
+          break;
+
+        case "findByRes":
+          result = await ADB.uiFindByRes.execute({
+            context: { ...planStep.params, nodes: context.uiNodes }
+          });
+          break;
+
         default:
           result = { ok: false, error: `Unknown action: ${planStep.action}` };
       }

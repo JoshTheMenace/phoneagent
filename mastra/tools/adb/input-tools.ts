@@ -31,11 +31,17 @@ export const inputSwipe = createTool({
   id: "input.swipe",
   description: "Swipe from one point to another",
   inputSchema: z.object({
-    x1: z.number().describe("Starting X coordinate"),
-    y1: z.number().describe("Starting Y coordinate"),
-    x2: z.number().describe("Ending X coordinate"),
-    y2: z.number().describe("Ending Y coordinate"),
+    x1: z.number().optional().describe("Starting X coordinate"),
+    y1: z.number().optional().describe("Starting Y coordinate"),
+    x2: z.number().optional().describe("Ending X coordinate"),
+    y2: z.number().optional().describe("Ending Y coordinate"),
     durationMs: z.number().optional().default(500).describe("Swipe duration in milliseconds"),
+    // Alternative parameter names for compatibility with planner
+    startX: z.number().optional().describe("Starting X coordinate (alternative name)"),
+    startY: z.number().optional().describe("Starting Y coordinate (alternative name)"),
+    endX: z.number().optional().describe("Ending X coordinate (alternative name)"),
+    endY: z.number().optional().describe("Ending Y coordinate (alternative name)"),
+    duration: z.number().optional().describe("Swipe duration in milliseconds (alternative name)"),
     serial: z.string().optional().describe("Device serial (optional)")
   }),
   outputSchema: z.object({
@@ -43,13 +49,25 @@ export const inputSwipe = createTool({
     data: z.string().optional(),
     error: z.string().optional()
   }),
-  execute: async ({ context: { x1, y1, x2, y2, durationMs = 500, serial } }): Promise<ToolResult<string>> => {
+  execute: async ({ context: { x1, y1, x2, y2, durationMs = 500, startX, startY, endX, endY, duration, serial } }): Promise<ToolResult<string>> => {
     if (serial) adb.setSerial(serial);
+    
+    // Use alternative parameter names if provided (for planner compatibility)
+    const finalX1 = startX ?? x1;
+    const finalY1 = startY ?? y1;
+    const finalX2 = endX ?? x2;
+    const finalY2 = endY ?? y2;
+    const finalDuration = duration ?? durationMs ?? 500;
+    
+    if (finalX1 === undefined || finalY1 === undefined || finalX2 === undefined || finalY2 === undefined) {
+      return { ok: false, error: "Missing swipe coordinates. Provide either x1,y1,x2,y2 or startX,startY,endX,endY." };
+    }
+    
     return await adb.runAdb([
       "shell", "input", "swipe",
-      x1.toString(), y1.toString(),
-      x2.toString(), y2.toString(),
-      durationMs.toString()
+      finalX1.toString(), finalY1.toString(),
+      finalX2.toString(), finalY2.toString(),
+      finalDuration.toString()
     ]);
   }
 });
