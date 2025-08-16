@@ -174,3 +174,68 @@ export const appListInstalled = createTool({
     }
   }
 });
+
+export const appGetCurrent = createTool({
+  id: "app.getCurrent",
+  description: "Get the currently running/foreground application",
+  inputSchema: z.object({
+    serial: z.string().optional().describe("Device serial (optional)")
+  }),
+  outputSchema: z.object({
+    ok: z.boolean(),
+    data: z.object({
+      package: z.string(),
+      activity: z.string().optional()
+    }).optional(),
+    error: z.string().optional()
+  }),
+  execute: async ({ context: { serial } }): Promise<ToolResult<{package: string; activity?: string}>> => {
+    try {
+      if (serial) adb.setSerial(serial);
+
+      // Get current activity using dumpsys
+      const result = await adb.runAdb([
+        "shell", "dumpsys", "activity", "activities", "|", "grep", "-E", "mResumedActivity|mFocusedActivity", "|", "head", "-1"
+      ]);
+      
+      if (!result.ok || !result.data) {
+        return { ok: false, error: "Failed to get current activity" };
+      }
+
+      // Parse the output to extract package name
+      // Format: "mResumedActivity: ActivityRecord{...} u0 com.example.app/.MainActivity t123}"
+      const match = result.data.match(/\s+([a-zA-Z0-9_.]+)\/([a-zA-Z0-9_.]+)/);
+      
+      if (match) {
+        return { 
+          ok: true, 
+          data: { 
+            package: match[1],
+            activity: match[2]
+          }
+        };
+      }
+
+      // Fallback: try alternative method
+      const fallbackResult = await adb.runAdb([
+        "shell", "dumpsys", "window", "windows", "|", "grep", "-E", "mCurrentFocus", "|", "head", "-1"
+      ]);
+
+      if (fallbackResult.ok && fallbackResult.data) {
+        const fallbackMatch = fallbackResult.data.match(/\s+([a-zA-Z0-9_.]+)\//);
+        if (fallbackMatch) {
+          return { 
+            ok: true, 
+            data: { 
+              package: fallbackMatch[1]
+            }
+          };
+        }
+      }
+
+      return { ok: false, error: "Could not determine current app" };
+    } catch (error: any) {
+      return { ok: false, error: error?.message || "Failed to get current app" };
+    }
+  }
+});

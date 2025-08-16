@@ -18,6 +18,8 @@ const allAdbTools = {
   appOpenUrl: ADB.appOpenUrl,
   appForceStop: ADB.appForceStop,
   appMonkeyLaunch: ADB.appMonkeyLaunch,
+  appListInstalled: ADB.appListInstalled,
+  appGetCurrent: ADB.appGetCurrent,
   
   // Input tools
   inputTap: ADB.inputTap,

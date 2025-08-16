@@ -240,11 +240,22 @@ export class PhonePilotExecutor {
     // 1. First step (baseline)
     // 2. After major UI changes (app launches)
     // 3. When explicitly debugging issues
+    // 4. After successful app launches (to see what opened)
     
     if (context.currentStep === 0) return true; // Always take initial screenshot
     
     const lastAction = context.recentActions[context.recentActions.length - 1];
     if (!lastAction) return false;
+    
+    // Always take screenshot after successful app launches
+    if (lastAction.success && (
+      lastAction.action === 'launch' ||
+      lastAction.action === 'launchCamera' ||
+      lastAction.action === 'launchByAppName' ||
+      lastAction.action === 'monkeyLaunch'
+    )) {
+      return true;
+    }
     
     // Take screenshot after major UI changes
     const expectedChange = this.getExpectedUIChangeType(lastAction.action, lastAction.params);
@@ -322,10 +333,22 @@ export class PhonePilotExecutor {
     const goalLower = context.goal.toLowerCase();
     const lastAction = context.recentActions[context.recentActions.length - 1];
     
+    // Always need UI after successful app launches to see what's on screen
+    if (lastAction && lastAction.success && (
+      lastAction.action === 'launch' ||
+      lastAction.action === 'launchCamera' ||
+      lastAction.action === 'launchByAppName' ||
+      lastAction.action === 'monkeyLaunch'
+    )) {
+      return true;
+    }
+    
     // Always need UI if goal involves finding/interacting with elements
     if (goalLower.includes('flip') || goalLower.includes('switch') || 
         goalLower.includes('take') || goalLower.includes('photo') ||
-        goalLower.includes('share') || goalLower.includes('send')) {
+        goalLower.includes('share') || goalLower.includes('send') ||
+        goalLower.includes('like') || goalLower.includes('tap') ||
+        goalLower.includes('click') || goalLower.includes('press')) {
       return true;
     }
     
@@ -480,6 +503,47 @@ export class PhonePilotExecutor {
           });
           break;
 
+        case "monkeyLaunchVerified":
+          // Monkey launch with verification - more reliable for problematic apps
+          const monkeyResult = await ADB.appMonkeyLaunch.execute({
+            context: { ...planStep.params, serial: context.deviceSerial }
+          });
+          
+          if (monkeyResult.ok) {
+            console.log("Waiting for monkey-launched app to start...");
+            await new Promise(resolve => setTimeout(resolve, 4000));
+            
+            // Verify it opened if package is provided
+            if (planStep.params.package) {
+              const verifyResult = await ADB.appGetCurrent.execute({
+                context: { serial: context.deviceSerial }
+              });
+              
+              if (verifyResult.ok && verifyResult.data) {
+                const currentPackage = verifyResult.data.package;
+                if (currentPackage === planStep.params.package) {
+                  console.log(`✅ Monkey launch verified: ${currentPackage} is running`);
+                  result = {
+                    ok: true,
+                    data: `Successfully monkey-launched and verified ${planStep.params.package}`
+                  };
+                } else {
+                  result = {
+                    ok: false,
+                    error: `Monkey launch failed verification. Expected: ${planStep.params.package}, Current: ${currentPackage}`
+                  };
+                }
+              } else {
+                result = monkeyResult; // Fall back to original result
+              }
+            } else {
+              result = monkeyResult;
+            }
+          } else {
+            result = monkeyResult;
+          }
+          break;
+
         case "swipe":
           result = await ADB.inputSwipe.execute({
             context: { ...planStep.params, serial: context.deviceSerial }
@@ -522,6 +586,166 @@ export class PhonePilotExecutor {
           });
           break;
 
+        case "getCurrentApp":
+          result = await ADB.appGetCurrent.execute({
+            context: { serial: context.deviceSerial }
+          });
+          break;
+
+        case "launchByAppName":
+          // First list apps to find the package name, then launch
+          const listResult = await ADB.appListInstalled.execute({
+            context: { 
+              thirdPartyOnly: true, 
+              enabled: true, 
+              serial: context.deviceSerial 
+            }
+          });
+          
+          if (listResult.ok && listResult.data) {
+            const targetAppName = planStep.params.appName.toLowerCase();
+            
+            console.log(`Searching for app "${targetAppName}" among ${listResult.data.length} installed apps`);
+            
+            // Try multiple matching strategies
+            let matchingApp = null;
+            
+            // 1. Exact package name match
+            matchingApp = listResult.data.find(app => 
+              app.package.toLowerCase().includes(targetAppName)
+            );
+            
+            // 2. Common app patterns (Hinge -> com.hinge.*, Instagram -> com.instagram.*)
+            if (!matchingApp) {
+              const commonPatterns = [
+                `com.${targetAppName}`,
+                `com.${targetAppName}.android`,
+                `com.${targetAppName}.app`,
+                `${targetAppName}.app`,
+                `org.${targetAppName}`,
+              ];
+              
+              for (const pattern of commonPatterns) {
+                matchingApp = listResult.data.find(app => 
+                  app.package.toLowerCase().includes(pattern.toLowerCase())
+                );
+                if (matchingApp) break;
+              }
+            }
+            
+            // 3. Partial match anywhere in package name
+            if (!matchingApp) {
+              matchingApp = listResult.data.find(app => 
+                app.package.toLowerCase().includes(targetAppName) ||
+                (app.name && app.name.toLowerCase().includes(targetAppName))
+              );
+            }
+            
+            if (matchingApp) {
+              console.log(`✅ Found matching app: ${matchingApp.package} for "${planStep.params.appName}"`);
+              
+              // Use monkey launch first (more reliable for many apps like Hinge)
+              console.log(`Launching ${matchingApp.package} using monkey command...`);
+              const launchResult = await ADB.appMonkeyLaunch.execute({
+                context: { package: matchingApp.package, serial: context.deviceSerial }
+              });
+              
+              if (launchResult.ok) {
+                // Wait for app to start and verify it actually opened
+                console.log("Waiting for app to fully launch...");
+                await new Promise(resolve => setTimeout(resolve, 4000));
+                
+                // Check if the app is actually running
+                const currentAppResult = await ADB.appGetCurrent.execute({
+                  context: { serial: context.deviceSerial }
+                });
+                
+                if (currentAppResult.ok && currentAppResult.data) {
+                  const currentPackage = currentAppResult.data.package;
+                  if (currentPackage === matchingApp.package) {
+                    console.log(`✅ App verification successful: ${currentPackage} is now running`);
+                    result = {
+                      ok: true,
+                      data: `Successfully launched and verified ${matchingApp.package}. Current app: ${currentPackage}`
+                    };
+                  } else {
+                    console.log(`❌ App launch failed verification. Expected: ${matchingApp.package}, Current: ${currentPackage}`);
+                    console.log("Trying alternative launch method (intent-based)...");
+                    
+                    // Try intent launch as fallback
+                    const fallbackResult = await ADB.appLaunch.execute({
+                      context: { package: matchingApp.package, serial: context.deviceSerial }
+                    });
+                    
+                    if (fallbackResult.ok) {
+                      await new Promise(resolve => setTimeout(resolve, 3000));
+                      
+                      // Check again
+                      const verifyResult = await ADB.appGetCurrent.execute({
+                        context: { serial: context.deviceSerial }
+                      });
+                      
+                      if (verifyResult.ok && verifyResult.data?.package === matchingApp.package) {
+                        console.log(`✅ Fallback launch successful: ${matchingApp.package} is now running`);
+                        result = {
+                          ok: true,
+                          data: `Successfully launched ${matchingApp.package} using fallback method`
+                        };
+                      } else {
+                        result = {
+                          ok: false,
+                          error: `Both launch methods failed. App ${matchingApp.package} not running. Current app: ${verifyResult.data?.package || 'unknown'}`
+                        };
+                      }
+                    } else {
+                      result = {
+                        ok: false,
+                        error: `App launch failed verification. Expected ${matchingApp.package} but current app is ${currentPackage}. Fallback also failed.`
+                      };
+                    }
+                  }
+                } else {
+                  console.log("⚠️ Could not verify current app, but launch command succeeded");
+                  result = launchResult; // Fall back to original result
+                }
+              } else {
+                result = launchResult;
+              }
+            } else {
+              // Show available apps for debugging
+              console.log("Available apps:", listResult.data.slice(0, 10).map(app => app.package));
+              
+              // Try monkey launch with common package patterns
+              const fallbackPatterns = [
+                `com.${targetAppName}.android`,
+                `com.${targetAppName}`,
+                `com.${targetAppName}.app`
+              ];
+              
+              for (const pattern of fallbackPatterns) {
+                console.log(`Trying fallback pattern: ${pattern}`);
+                const fallbackResult = await ADB.appMonkeyLaunch.execute({
+                  context: { package: pattern, serial: context.deviceSerial }
+                });
+                
+                if (fallbackResult.ok) {
+                  result = fallbackResult;
+                  break;
+                }
+              }
+              
+              if (!result || !result.ok) {
+                result = { 
+                  ok: false, 
+                  error: `No app found matching "${planStep.params.appName}". Available apps: ${listResult.data.slice(0, 5).map(app => app.package.split('.').pop()).join(', ')}...` 
+                };
+              }
+            }
+          } else {
+            result = { ok: false, error: "Failed to list installed apps" };
+          }
+          break;
+
         case "deviceWake":
           result = await ADB.deviceWake.execute({
             context: { serial: context.deviceSerial }
@@ -543,6 +767,92 @@ export class PhonePilotExecutor {
         case "findByRes":
           result = await ADB.uiFindByRes.execute({
             context: { ...planStep.params, nodes: context.uiNodes }
+          });
+          break;
+
+        case "confirmAction":
+          // Try common confirmation patterns
+          const confirmationTerms = ["Send", "Confirm", "Yes", "OK", "Continue", "Submit", "Send like"];
+          let confirmResult = null;
+          
+          for (const term of confirmationTerms) {
+            if (context.uiNodes) {
+              const findResult = await ADB.uiFindByText.execute({
+                context: { text: term, contains: true, nodes: context.uiNodes }
+              });
+              
+              if (findResult.ok && findResult.data) {
+                confirmResult = await ADB.uiTapNode.execute({
+                  context: { node: findResult.data, serial: context.deviceSerial }
+                });
+                if (confirmResult.ok) {
+                  console.log(`Successfully confirmed action using "${term}"`);
+                  break;
+                }
+              }
+            }
+          }
+          
+          // Also try by description
+          if (!confirmResult || !confirmResult.ok) {
+            for (const term of confirmationTerms) {
+              if (context.uiNodes) {
+                const findResult = await ADB.uiFindByDesc.execute({
+                  context: { desc: term, contains: true, nodes: context.uiNodes }
+                });
+                
+                if (findResult.ok && findResult.data) {
+                  confirmResult = await ADB.uiTapNode.execute({
+                    context: { node: findResult.data, serial: context.deviceSerial }
+                  });
+                  if (confirmResult.ok) {
+                    console.log(`Successfully confirmed action using description "${term}"`);
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          
+          result = confirmResult || { ok: false, error: "Could not find confirmation button" };
+          break;
+
+        case "dismissPopup":
+          // Try common dismissal patterns
+          const dismissalTerms = ["Skip", "Not now", "Cancel", "Close", "X", "Maybe later", "No thanks", "Dismiss"];
+          let dismissResult = null;
+          
+          for (const term of dismissalTerms) {
+            if (context.uiNodes) {
+              const findResult = await ADB.uiFindByText.execute({
+                context: { text: term, contains: true, nodes: context.uiNodes }
+              });
+              
+              if (findResult.ok && findResult.data) {
+                dismissResult = await ADB.uiTapNode.execute({
+                  context: { node: findResult.data, serial: context.deviceSerial }
+                });
+                if (dismissResult.ok) {
+                  console.log(`Successfully dismissed popup using "${term}"`);
+                  break;
+                }
+              }
+            }
+          }
+          
+          if (!dismissResult || !dismissResult.ok) {
+            // Try back button as fallback
+            dismissResult = await ADB.deviceKeyevent.execute({
+              context: { key: "KEYCODE_BACK", serial: context.deviceSerial }
+            });
+          }
+          
+          result = dismissResult || { ok: false, error: "Could not dismiss popup" };
+          break;
+
+        case "back":
+          result = await ADB.deviceKeyevent.execute({
+            context: { key: "KEYCODE_BACK", serial: context.deviceSerial }
           });
           break;
 
@@ -574,8 +884,39 @@ export class PhonePilotExecutor {
   }
 
   private async observeAfterAction(context: RunContext): Promise<void> {
-    // Wait a moment for UI to settle
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    const lastAction = context.recentActions[context.recentActions.length - 1];
+    
+    // Wait longer for UI to settle based on action type
+    let delayMs = 1000; // default delay
+    
+    if (lastAction) {
+      switch (lastAction.action) {
+        case 'launch':
+        case 'launchCamera':
+        case 'launchByAppName':
+        case 'monkeyLaunch':
+          delayMs = 5000; // App launches need more time - increased from 3s to 5s
+          break;
+        case 'tapByText':
+        case 'tapByDesc':
+        case 'tapByRes':
+        case 'tap':
+          delayMs = 1500; // UI interactions need some time
+          break;
+        case 'typeText':
+          delayMs = 800; // Text input is usually quick
+          break;
+        case 'swipe':
+        case 'keyevent':
+          delayMs = 1200; // Gestures and key events need time
+          break;
+        default:
+          delayMs = 1000;
+      }
+    }
+    
+    console.log(`Waiting ${delayMs}ms for UI to settle after ${lastAction?.action || 'action'}...`);
+    await new Promise(resolve => setTimeout(resolve, delayMs));
     
     // Re-perceive state after action
     await this.perceiveCurrentState(context);
@@ -594,12 +935,28 @@ ${context.recentActions.map((action, i) =>
 
 LATEST ACTION: ${lastAction.action} ✅ - ${JSON.stringify(lastAction.params)}
 
-Based on the goal and the successful actions that have been completed, is the goal now complete?
+CURRENT UI STATE: ${context.uiNodes ? `${context.uiNodes.length} UI elements detected` : 'No UI data'}
+
+IMPORTANT: Consider the CORE GOAL achievement and required confirmations.
+- Focus on whether the primary intent has been fulfilled AND any required confirmations completed
+- Distinguish between REQUIRED confirmations vs. OPTIONAL upsells/promotions
+- Required confirmations: "Send like?", "Confirm action?", "Yes/No?" - these should be completed
+- Optional upsells: "Send rose?", "Upgrade to premium?", "Share to social?" - these can be skipped
+
+Examples:
+- Goal: "like a profile" → Continue if seeing "Send like?" confirmation, Complete if seeing "Send rose?" upsell
+- Goal: "take a photo" → Continue if seeing "Save photo?" confirmation, Complete if seeing "Share to Instagram?" 
+- Goal: "send a message" → Continue if seeing "Send message?" confirmation, Complete if seeing delivery status
+
+KEY: If the last UI shows a confirmation of the main action (like "Send like?"), continue to confirm.
+If it shows an upsell/additional feature, the goal is complete.
+
+Based on the goal and current UI state, should we continue with confirmation or is the CORE GOAL complete?
 
 Respond with ONLY a JSON object:
 {
   "isComplete": true/false,
-  "summary": "brief explanation of whether goal is done"
+  "summary": "brief explanation focusing on core goal achievement"
 }
 `;
 
@@ -638,23 +995,74 @@ Respond with ONLY a JSON object:
   }
 
   private heuristicGoalCompletion(context: RunContext): { isComplete: boolean; summary?: string } {
-    // Simple heuristic: if we've had 3+ successful actions for a multi-step goal, likely complete
-    const successfulActions = context.recentActions.filter(a => a.success).length;
-    const isMultiStepGoal = context.goal.toLowerCase().includes(' and ') || 
-                           context.goal.toLowerCase().includes(',') ||
-                           context.goal.toLowerCase().split(' ').length > 4;
+    const successfulActions = context.recentActions.filter(a => a.success);
+    const goalLower = context.goal.toLowerCase();
     
-    if (isMultiStepGoal && successfulActions >= 3) {
+    // Check for common goal patterns and their completion signals
+    const goalPatterns = [
+      {
+        pattern: /like.*profile|swipe.*right/i,
+        completionActions: ['tapByDesc', 'tapByText'],
+        completionParams: ['like', 'heart', 'yes', 'send'],
+        minActions: 2, // Require at least 2 actions: initial like + confirmation
+        requiresConfirmation: true
+      },
+      {
+        pattern: /open.*app|launch.*app/i,
+        completionActions: ['launchByAppName', 'launch', 'monkeyLaunch'],
+        completionParams: [],
+        minActions: 1
+      },
+      {
+        pattern: /take.*photo|capture.*image/i,
+        completionActions: ['tapByDesc', 'tapByText'],
+        completionParams: ['capture', 'shutter', 'take'],
+        minActions: 2
+      },
+      {
+        pattern: /send.*message|share/i,
+        completionActions: ['tapByDesc', 'tapByText', 'shareImage'],
+        completionParams: ['send', 'share'],
+        minActions: 2
+      }
+    ];
+    
+    // Check if goal matches any pattern and has appropriate completion actions
+    for (const pattern of goalPatterns) {
+      if (pattern.pattern.test(context.goal)) {
+        const relevantActions = successfulActions.filter(action => 
+          pattern.completionActions.includes(action.action) &&
+          (pattern.completionParams.length === 0 || 
+           pattern.completionParams.some(param => 
+             JSON.stringify(action.params).toLowerCase().includes(param.toLowerCase())
+           ))
+        );
+        
+        if (relevantActions.length >= pattern.minActions) {
+          return {
+            isComplete: true,
+            summary: `Goal pattern "${pattern.pattern.source}" completed with ${relevantActions.length} relevant actions`
+          };
+        }
+      }
+    }
+    
+    // Fallback to original logic
+    const isMultiStepGoal = goalLower.includes(' and ') || 
+                           goalLower.includes(',') ||
+                           goalLower.split(' ').length > 4;
+    
+    if (isMultiStepGoal && successfulActions.length >= 3) {
       return {
         isComplete: true,
-        summary: `Likely complete after ${successfulActions} successful actions for multi-step goal`
+        summary: `Multi-step goal likely complete after ${successfulActions.length} successful actions`
       };
     }
     
-    if (!isMultiStepGoal && successfulActions >= 1) {
+    if (!isMultiStepGoal && successfulActions.length >= 2) {
       return {
         isComplete: true,
-        summary: `Simple goal likely complete after ${successfulActions} successful action(s)`
+        summary: `Simple goal likely complete after ${successfulActions.length} successful actions`
       };
     }
     
@@ -696,6 +1104,16 @@ Respond with ONLY a JSON object:
       
       // If action succeeded according to ADB, trust it
       if (actionResult.success) {
+        // For app launches, add extra verification info
+        if (planStep.action === 'launch' || planStep.action === 'launchByAppName' || planStep.action === 'monkeyLaunch') {
+          console.log(`App launch ${planStep.action} succeeded - app should now be opening`);
+          return { 
+            success: true, 
+            expected: 'App launched successfully',
+            actual: `Launched app: ${actionResult.result || 'App launch intent sent'}`
+          };
+        }
+        
         console.log(`Action ${planStep.action} succeeded - trusting result`);
         return { 
           success: true, 
@@ -705,7 +1123,7 @@ Respond with ONLY a JSON object:
       }
       
       // If action failed, only fail verification for critical actions
-      const criticalActions = ['launchCamera', 'launch', 'deviceWake'];
+      const criticalActions = ['launchCamera', 'launch', 'launchByAppName', 'deviceWake'];
       if (criticalActions.includes(planStep.action)) {
         console.log(`Critical action ${planStep.action} failed: ${actionResult.error}`);
         return { success: false, error: actionResult.error };

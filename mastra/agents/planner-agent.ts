@@ -6,8 +6,9 @@ import { z } from "zod";
 const planStepSchema = z.object({
   action: z.enum([
     "tap", "tapByText", "tapByDesc", "typeText", "launch", "launchCamera", 
-    "monkeyLaunch", "openUrl", "shareImage", "swipe", "keyevent", 
-    "waitForText", "screenshot", "deviceWake", "dump", "findByText", "findByDesc", "findByRes"
+    "monkeyLaunch", "monkeyLaunchVerified", "launchByAppName", "openUrl", "shareImage", "swipe", "keyevent", 
+    "waitForText", "screenshot", "deviceWake", "dump", "findByText", "findByDesc", "findByRes", "listApps", "getCurrentApp",
+    "dismissPopup", "confirmAction", "back"
   ]).describe("Action to perform"),
   params: z.record(z.any()).describe("Parameters for the action"),
   expect: z.object({
@@ -53,6 +54,8 @@ Available actions:
 - launch: Launch app by package name or intent
 - launchCamera: Special camera launch with multiple fallback strategies
 - monkeyLaunch: Quick app launch by package name
+- launchByAppName: Smart app launch by app name (discovers package automatically)
+- listApps: List all installed apps on device
 - openUrl: Open URL in browser/app
 - shareImage: Share image via ACTION_SEND
 - swipe: Swipe gesture between coordinates
@@ -68,6 +71,16 @@ IMPORTANT GUIDANCE:
 - The "launchCamera" action will try multiple camera package names automatically
 - For waking the device, use the "deviceWake" action instead of "keyevent" with power
 - The "deviceWake" action automatically performs wake + unlock swipe in one step
+- For launching apps by name (e.g., "open Hinge", "launch Instagram"):
+  * FIRST TRY: Use "tapByText" to find the app icon on the home screen
+  * IF THAT FAILS: Use "launchByAppName" action with the app name - it will automatically discover the package name
+  * Example: {"action": "launchByAppName", "params": {"appName": "Hinge"}}
+- The "launchByAppName" action is smart and will handle partial matches and common app names
+- For exact package names, use "launch" or "monkeyLaunch" directly
+- If an app launch seems to succeed but UI interactions fail, use "getCurrentApp" to verify what's actually running
+- Some apps may take longer to load or require permissions - wait and verify before proceeding
+- For problematic apps that don't launch with standard methods, use "monkeyLaunchVerified" with exact package name
+- Example: {"action": "monkeyLaunchVerified", "params": {"package": "co.hinge.app"}}
 - For PIN entry or finding UI elements:
   1. First use "findByText" with the digit/text to locate the UI node
   2. Extract coordinates from the node's bounds [x1, y1, x2, y2] 
@@ -227,14 +240,37 @@ Analyze what's been done and plan the next logical step:
 - If goal seems complete based on actions taken, return status: "done"
 - Use actual UI nodes from STATE to find elements
 
-Available actions: launchCamera, tapByText, tapByDesc, tapByRes, keyevent, screenshot, swipe, typeText, shareImage, getLatestImage, listApps
+CRITICAL: Adaptive Goal Assessment
+- Has the CORE goal been achieved? (e.g., "liked profile", "took photo", "opened app")
+- Distinguish between REQUIRED confirmations vs. OPTIONAL upsells:
+  * REQUIRED: "Send like?", "Confirm?", "Yes/No?" → CONTINUE to complete
+  * OPTIONAL: "Send rose?", "Upgrade premium?", "Share?" → Goal is DONE
+- Example: Goal "like profile" → Continue if seeing "Send like?" confirmation, DONE if seeing "Send rose?" upsell
+- Example: Goal "take photo" → Continue if seeing "Save photo?", DONE if seeing "Share to Instagram?"
+
+Available actions: launchCamera, launchByAppName, monkeyLaunchVerified, tapByText, tapByDesc, tapByRes, keyevent, screenshot, swipe, typeText, shareImage, getLatestImage, listApps, getCurrentApp, confirmAction, dismissPopup, back
+
+POPUP & FLOW HANDLING:
+- confirmAction: Automatically finds and taps confirmation buttons (Send, Confirm, Yes, OK, Continue, etc.)
+- dismissPopup: Automatically tries common dismissal terms (Skip, Not now, Cancel, Close, X, etc.)
+- back: Uses device back button to go back/dismiss
+- Use confirmAction for required confirmations, dismissPopup for optional upsells
 
 GENERAL PLANNING PRINCIPLES:
 - Trust that successful actions worked as intended
-- Look for UI elements that match the goal (buttons, text, images)
+- After successful app launches, always take time to analyze the new UI state
+- Look for UI elements that match the goal (buttons, text, images, icons)
 - Break complex goals into logical steps
 - If stuck on repeated failures, try alternative approaches
 - Consider the goal complete when key actions have been performed successfully
+- When apps launch successfully but UI elements aren't found, take a screenshot to see what's actually on screen
+
+ADAPTIVE UI HANDLING:
+- Apps often show unexpected screens after main actions (confirmations, upsells, additional options)
+- If the main goal has been achieved, consider completing rather than continuing through every popup
+- Common post-action screens: "Send rose?", "Share?", "Rate this?", "Premium upgrade?"
+- For these, either dismiss (look for "Skip", "Not now", "Cancel", "X") or declare goal complete
+- Evaluate: has the CORE intent been fulfilled? (liked profile, took photo, sent message, etc.)
 
 EFFICIENT SHARING TIP:
 - For sharing images to apps like Slack, don't open Photos app and navigate UI
@@ -375,9 +411,60 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any, r
     };
   }
   
-  // If stuck on repeated failures, try screenshot to reassess
+  // If stuck on repeated failures, try alternative approaches
   const recentFailures = actions.slice(-3).filter(a => !a.success).length;
   if (recentFailures >= 2) {
+    // Check if this is an app launching goal and we haven't tried smart launch yet
+    if (goal.toLowerCase().includes('open') || goal.toLowerCase().includes('launch')) {
+      const hasTriedSmartLaunch = actions.some(a => a.action === "launchByAppName");
+      if (!hasTriedSmartLaunch) {
+        // Extract app name from goal
+        const goalWords = goal.toLowerCase().split(/\s+/);
+        const appKeywords = goalWords.filter(word => 
+          !['open', 'launch', 'start', 'the', 'app', 'application'].includes(word) &&
+          word.length > 2
+        );
+        
+        if (appKeywords.length > 0) {
+          console.log(`→ Multiple failures launching app - trying smart launch for "${appKeywords[0]}"`);
+          
+          // If we've already tried launchByAppName, try the verified monkey launch
+          const hasTriedLaunchByAppName = actions.some(a => a.action === "launchByAppName");
+          if (hasTriedLaunchByAppName) {
+            // For known problematic apps like Hinge, use the exact package
+            const knownPackages: Record<string, string> = {
+              'hinge': 'co.hinge.app',
+              'instagram': 'com.instagram.android',
+              'tiktok': 'com.zhiliaoapp.musically',
+              'snapchat': 'com.snapchat.android'
+            };
+            
+            const exactPackage = knownPackages[appKeywords[0]];
+            if (exactPackage) {
+              console.log(`→ Using known package for ${appKeywords[0]}: ${exactPackage}`);
+              return {
+                status: "continue",
+                nextStep: {
+                  action: "monkeyLaunchVerified",
+                  params: { package: exactPackage },
+                  rationale: `Fallback: Direct monkey launch with verified package for problematic app "${appKeywords[0]}"`
+                }
+              };
+            }
+          }
+          
+          return {
+            status: "continue",
+            nextStep: {
+              action: "launchByAppName",
+              params: { appName: appKeywords[0] },
+              rationale: `Fallback: Smart app discovery and launch for "${appKeywords[0]}" after UI tap failures`
+            }
+          };
+        }
+      }
+    }
+    
     console.log("→ Multiple failures - taking screenshot to reassess");
     return {
       status: "continue",
@@ -392,6 +479,24 @@ function createFallbackPlan(goal: string, currentState: any, lastAction?: any, r
   // If we haven't started yet or only one action, continue with basic action
   if (stepNumber <= 2) {
     console.log("→ Early in execution - trying basic action");
+    
+    // If we successfully launched an app but are now failing UI interactions, take a screenshot
+    const hasSuccessfulAppLaunch = actions.some(a => 
+      a.success && (a.action === 'launch' || a.action === 'launchByAppName' || a.action === 'monkeyLaunch')
+    );
+    
+    if (hasSuccessfulAppLaunch && recentFailures >= 1) {
+      console.log("→ App launched successfully but UI interactions failing - taking screenshot");
+      return {
+        status: "continue",
+        nextStep: {
+          action: "screenshot",
+          params: { path: "/sdcard/after_app_launch.png" },
+          rationale: "Taking screenshot to see the actual app UI after successful launch"
+        }
+      };
+    }
+    
     return {
       status: "continue",
       nextStep: {
