@@ -12,8 +12,8 @@ export default function PhonePilotPage() {
                 <span className="text-black font-bold text-lg">P</span>
               </div>
               <div>
-                <h1 className="text-2xl font-bold neon-blue font-mono tracking-wider">PhonePilot</h1>
-                <p className="text-xs text-cyan-300 font-mono">AI Android Automation</p>
+                <h1 className="text-2xl font-bold neon-blue font-mono tracking-wider">PhoneAgent</h1>
+                {/* <p className="text-xs text-cyan-300 font-mono">AI Phone Automation</p> */}
               </div>
             </div>
             <div className="flex items-center space-x-6 text-xs font-mono">
@@ -38,12 +38,12 @@ export default function PhonePilotPage() {
             <h2 className="text-4xl sm:text-6xl font-bold font-mono mb-4">
               <span className="neon-blue">AUTONOMOUS</span>
               <br />
-              <span className="text-white">ANDROID CONTROL</span>
+              <span className="text-white">CONTROL</span>
             </h2>
             <p className="text-cyan-300 max-w-4xl mx-auto text-lg font-mono leading-relaxed">
-              Harness the power of advanced AI to control your Android device through natural language.
+              Harness the power of advanced AI to control your device through natural language.
               <br />
-              <span className="text-purple-400">PhonePilot</span> combines cutting-edge vision analysis, intelligent planning, and precise execution to automate complex mobile workflows with <span className="neon-green">unprecedented accuracy</span>.
+              <span className="text-purple-400">PhoneAgent</span> combines cutting-edge vision analysis, intelligent planning, and precise execution to automate complex mobile workflows with <span className="neon-green">unprecedented accuracy</span>.
             </p>
           </section>
 
