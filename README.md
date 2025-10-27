@@ -106,34 +106,6 @@ npm run dev
 
 Visit [http://localhost:3000/phonepilot](http://localhost:3000/phonepilot)
 
-## 🎬 Demo Scripts
-
-PhonePilot includes three pre-built demo scenarios:
-
-### Demo A: Unlock with PIN
-```bash
-npm run demo:unlock <your_pin> [device_serial] [mode]
-
-# Example
-npm run demo:unlock 1234
-```
-
-### Demo B: Hinge Roast
-```bash
-npm run demo:hinge [profile_count] [device_serial] [mode]
-
-# Example  
-npm run demo:hinge 3
-```
-
-### Demo C: Camera to Slack
-```bash
-npm run demo:camera [channel] [slack_package] [device_serial] [mode]
-
-# Example
-npm run demo:camera general com.Slack
-```
-
 ## 🔧 Available Tools
 
 ### Device & System
@@ -207,10 +179,6 @@ phoneagent/
 │   │   └── helper-tools.ts        # Utility tools
 │   ├── exec/
 │   │   └── executor.ts            # PAOV loop executor
-│   ├── demos/
-│   │   ├── unlock.ts              # PIN unlock demo
-│   │   ├── hingeRoast.ts          # Hinge profile roasting
-│   │   └── cameraToSlack.ts       # Camera sharing demo
 │   └── index.ts                   # Mastra configuration
 ├── app/phonepilot/
 │   ├── page.tsx                   # Main UI page
@@ -245,7 +213,6 @@ The Next.js interface provides:
 
 - **Real-time device monitoring**
 - **Goal execution with step-by-step progress**
-- **Demo suite runner**
 - **Device information display**
 - **Quick action buttons**
 - **Example goals and system architecture overview**
@@ -269,9 +236,8 @@ PhonePilot operates with standard ADB permissions only (no rooting required). It
 
 ## 🏆 Success Criteria
 
-- ✅ End-to-end demo reliability ≥ 90% within known device layout
+- ✅ End-to-end reliability ≥ 90% within known device layout
 - ✅ Each step logged, verified, and visually indicated before execution
-- ✅ Demos complete in < 90 seconds live
 - ✅ Structured tool output with success/failure signals
 - ✅ Selector-first automation with pixel fallback
 
@@ -279,7 +245,6 @@ PhonePilot operates with standard ADB permissions only (no rooting required). It
 
 **Immediate (Hackathon)**:
 - ✅ Core PAOV loop implementation
-- ✅ All demo scenarios working
 - ✅ UI with real-time monitoring
 - ✅ Integration tests
 
