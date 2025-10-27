@@ -1,8 +1,12 @@
 # 📱 PhonePilot - AI-Powered Android Automation
 
-> **Hackathon Project**: An autonomous Android device controller using multimodal AI agents, built with TypeScript, Mastra.ai, Cerebras, and Gemini.
+> **Hackathon Project**: 🏆 **2nd Place Winner** at the Just Build x Redo AI Agent hackathon. An autonomous Android device controller using multimodal AI agents, built with TypeScript, Mastra.ai, Cerebras, and Gemini.
 
 PhonePilot is a sophisticated AI agent that reads phone UI, plans actions, and executes them via ADB using a robust **Plan → Act → Observe → Verify (PAOV)** loop. The agent converts natural-language goals into reliable, selector-first device operations.
+
+## 🎥 Demo Video
+
+Watch PhonePilot in action: [YouTube Demo](https://www.youtube.com/watch?v=otLwivWkeIg)
 
 ## 🎯 Mission Statement
 
