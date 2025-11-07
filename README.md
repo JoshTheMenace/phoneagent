@@ -14,6 +14,9 @@ An autonomous Android device controller using multimodal AI agents. PhonePilot r
 
 ## 🏗️ Architecture
 
+PhonePilot supports **two orchestrator systems**:
+
+### 1. Mastra-Based (Original)
 ```
 User Goal → Planner (Cerebras) → Vision Analysis (Gemini) → ADB Executor → Device Action → UI Verification
 ```
@@ -23,6 +26,19 @@ User Goal → Planner (Cerebras) → Vision Analysis (Gemini) → ADB Executor �
 - **Vision**: Gemini 1.5 Flash for screenshot and UI XML analysis
 - **Executor**: TypeScript ADB wrapper with closed-loop verification
 - **Frontend**: Next.js interface with real-time device monitoring
+
+### 2. Claude Agent SDK (New)
+```
+User Goal → Claude Agent SDK → MCP Tools → ADB Commands → Device Action
+```
+
+**Features:**
+- **Single Autonomous Agent**: Claude handles planning, vision, and execution
+- **MCP Server**: All ADB tools exposed via Model Context Protocol
+- **Simpler Architecture**: Fewer dependencies, more autonomous
+- **Native Claude Capabilities**: Built-in reasoning and multimodal analysis
+
+See [`claude-sdk/README.md`](./claude-sdk/README.md) for details on the Claude SDK implementation.
 
 ## 🛠️ Tech Stack
 
@@ -56,8 +72,12 @@ npm install
 
 Create a `.env.local` file in the root directory:
 ```env
+# For Mastra orchestrator
 CEREBRAS_API_KEY=your_cerebras_api_key
 GOOGLE_API_KEY=your_gemini_api_key
+
+# For Claude SDK orchestrator (optional)
+ANTHROPIC_API_KEY=your_anthropic_api_key
 ```
 
 **3. Connect your Android device:**
@@ -85,11 +105,30 @@ Navigate to [http://localhost:3000/phonepilot](http://localhost:3000/phonepilot)
 
 ## 🎯 Usage Examples
 
-Execute natural language commands through the UI:
+### Web UI
+
+Execute natural language commands through the UI at `http://localhost:3000/phonepilot`:
 
 - `"Open Camera, flip to front camera, take a photo, and share it to Slack"`
 - `"Take a screenshot and save it to the gallery"`
 - `"Open Settings and navigate to WiFi"`
+
+### Claude SDK Demo (Standalone)
+
+Test the Claude Agent SDK orchestrator directly:
+
+```bash
+# Run device info example
+npm run demo:sdk
+
+# Run camera launch example
+npm run demo:sdk "" 2
+
+# Run complex camera task with specific device
+npm run demo:sdk ABC123 3
+```
+
+See [`claude-sdk/README.md`](./claude-sdk/README.md) for all available examples.
 
 ## 🧪 Testing
 

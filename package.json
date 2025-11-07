@@ -12,12 +12,14 @@
     "test:integration": "tsx test-integration.ts",
     "demo:unlock": "tsx mastra/demos/unlock.ts",
     "demo:hinge": "tsx mastra/demos/hingeRoast.ts",
-    "demo:camera": "tsx mastra/demos/cameraToSlack.ts"
+    "demo:camera": "tsx mastra/demos/cameraToSlack.ts",
+    "demo:sdk": "tsx claude-sdk/demo.ts"
   },
   "dependencies": {
     "@ai-sdk/cerebras": "^0.2.16",
     "@ai-sdk/google": "^2.0.6",
     "@ai-sdk/openai": "^2.0.15",
+    "@anthropic-ai/claude-agent-sdk": "^0.1.30",
     "@mastra/core": "^0.13.2",
     "@mastra/libsql": "^0.13.2",
     "@mastra/loggers": "^0.10.6",

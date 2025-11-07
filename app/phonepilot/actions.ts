@@ -3,17 +3,40 @@
 import { mastra } from "../../mastra";
 import { executeGoalWithPhonePilot, executeSingleAction } from "../../mastra/agents/phonepilot-agent";
 import { runAllDemos } from "../../mastra/demos";
+import { claudeSdkExecutor } from "../../claude-sdk";
 
 export async function executeGoal(formData: FormData) {
   const goal = formData.get("goal")?.toString();
   const maxStepsInput = formData.get("maxSteps")?.toString();
   const deviceSerial = formData.get("deviceSerial")?.toString();
+  const useClaudeSdk = formData.get("useClaudeSdk")?.toString() === "true";
 
   if (!goal) {
     return { success: false, error: "Goal is required" };
   }
 
   try {
+    // Use Claude SDK executor if requested
+    if (useClaudeSdk) {
+      const maxTurns = maxStepsInput ? parseInt(maxStepsInput) : 50;
+      const result = await claudeSdkExecutor.executeGoal(goal, {
+        deviceSerial,
+        maxTurns,
+        model: "sonnet",
+        verbose: true
+      });
+
+      return {
+        success: result.success,
+        summary: result.summary,
+        error: result.error,
+        ok: result.success,
+        stepsExecuted: result.stepsExecuted,
+        totalMessages: result.messages.length
+      };
+    }
+
+    // Otherwise use original Mastra-based executor
     // Only use explicit maxSteps if it's different from the default 20
     // This allows smart detection to work
     let maxSteps: number | undefined;
@@ -21,7 +44,7 @@ export async function executeGoal(formData: FormData) {
       maxSteps = parseInt(maxStepsInput);
     }
     // If it's 20 or not specified, let smart detection handle it
-    
+
     const result = await executeGoalWithPhonePilot(goal, maxSteps, deviceSerial);
     return result;
   } catch (error: any) {
